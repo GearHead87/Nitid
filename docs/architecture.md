@@ -1,4 +1,4 @@
-# Nitid architecture (0.8)
+# Nitid architecture (0.9)
 
 How the code is organised, how a frame moves through it, and where each planned feature plugs in.
 For the overall plan see [PLAN.md](../PLAN.md); for build steps see [building.md](building.md).
@@ -10,7 +10,8 @@ For the overall plan see [PLAN.md](../PLAN.md); for build steps see [building.md
 | `libnitid/` | The engine: `libnitid.so` + CMake package `libnitid` (target `nitid::nitid`) | Vulkan, CUDA driver API, FFmpeg, VFX SDK headers (runtime loaded at run time) |
 | `libnitid/dlss-module/` | `libnitid-dlss.so`: all DLSS SDK (NGX) code, loaded by libnitid at run time through the C table `src/dlss/plugin_api.h` | DLSS SDK headers + `libnvsdk_ngx.a` (NVIDIA's license, kept out of libnitid) |
 | `libnitid/dlss5-helper/` | `nitid-dlss5-helper.exe` + `nvngx.dll`: a Windows program (MinGW) that runs NVIDIA's DLSS Neural Rendering DLL under Proton; talks to libnitid through a shared `/dev/shm` file (`protocol.h`) | Vulkan headers only; at run time Proton and a user-supplied `nvngx_dlssnr.dll` |
-| `apps/nitid/` | GUI player (`nitid`) | libnitid, SDL3, CLI11, Dear ImGui (downloaded at configure time) |
+| `apps/core/` | Shared player logic for the GUI apps (`nitid_app_core`, static): `Player` (sources, actions, presets, recording / camera, notices, title, terminal output, test hooks), the GUI command line, keys.conf, stats text. No drawing | libnitid, SDL3 (key names), CLI11 |
+| `apps/nitid/` | GUI player (`nitid`): SDL window + Dear ImGui interface on `apps/core` | apps/core, SDL3, Dear ImGui (downloaded at configure time) |
 | `apps/nitid-cli/` | Headless tool (`nitid-cli`) | libnitid, CLI11 |
 
 Each is its own CMake project. The combined build links the in-tree engine; standalone app builds use
@@ -21,11 +22,11 @@ Each is its own CMake project. The combined build links the in-tree engine; stan
 | Header | Contents |
 |---|---|
 | `nitid.hpp` | Includes everything below |
-| `engine.hpp` | `Engine`: create, open a file, seek, sound (volume, mute, A/V offset), settings, stats, window output (`attach_window`, `render_frame`, `set_overlay` + `vulkan_device` for an app-drawn overlay), headless output (`set_headless_output`, `render_headless`), recording (`start_recording`, NVENC), virtual camera (`start_camera`), test hook `capture_next_window_frame` |
+| `engine.hpp` | `Engine`: create, open a file, seek, sound (volume, mute, A/V offset), settings, stats, window output (`attach_window`, `render_frame`, `set_overlay` + `vulkan_device` for an app-drawn overlay), texture output for an app whose toolkit owns the swapchain (`attach_texture_output`, `texture_image`, `render_texture_frame`; 0.9), headless output (`set_headless_output`, `render_headless`), recording (`start_recording`, NVENC), virtual camera (`start_camera`), test hook `capture_next_window_frame` |
 | `settings.hpp` | `Settings` (upscaler, frame gen, DLSS 5 layers, picture adjustments, ...) + name parsing, settings as text, presets |
 | `stats.hpp` | `Stats` snapshot: sizes, what is active and why not, rates, counters, per-stage times |
 | `source.hpp` | `SourceInfo`, `OpenOptions` |
-| `window.hpp` | `WindowTarget` (the app creates the surface for the engine's Vulkan instance), `VulkanDevice`, `OverlayFrame` / `OverlayCallback` |
+| `window.hpp` | `WindowTarget` (the app creates the surface for the engine's Vulkan instance), `TextureTarget` / `TextureImage` (texture output), `VulkanDevice`, `OverlayFrame` / `OverlayCallback` |
 | `error.hpp` | `nitid::Error` (all API failures; message is user-readable) |
 | `version.hpp` | runtime library version |
 
@@ -63,8 +64,11 @@ pipeline/             Pipeline (upload -> [optical flow] -> VSR / DLSS / FSR / N
                       original next to each frame in compare mode), RenderAhead (window output: the pipeline on its
                       own thread, frames prepared ahead of the display, frame-gen pacing), frame_layout (size maths),
                       frame_clock (display clock, frame/phase selection)
-output/               SwapchainPresenter (own high-priority CUDA stream, FIFO, two presents queued, present-wait
-                      stats and display latency, compare split blit, app overlay via dynamic rendering, capture hook),
+output/               Presenter interface (0.9) with SwapchainPresenter (own high-priority CUDA stream, FIFO, two
+                      presents queued, present-wait stats and display latency, app overlay via dynamic rendering,
+                      capture hook) and TexturePresenter (0.9: the same picture into one image the app samples,
+                      recorded into the app's command buffer, 4 rotating upload buffers); video_blit (the picture:
+                      letterbox + compare split blit, shared by both),
                       Recorder (NVENC through libavcodec on FFmpeg CUDA frames of Nitid's context, own CUDA stream;
                       sound copied from the file), V4l2Camera (v4l2loopback, YUYV, own CUDA stream, fixed-rate schedule)
 third_party/          NIS_Config.h (MIT), license texts of FSR 1 / NIS
@@ -185,4 +189,6 @@ FFmpeg/NVDEC ─► NV12 (CUDA) ─►     Pipeline::produce(next grid position)
 | NVENC recording / export (5) | ✅ 0.8: `output/recorder.*`; `nitid-cli export`; player F9 | `bench -o` keeps its ffmpeg pipe (lossless test output) |
 | Virtual camera (5) | ✅ 0.8: `output/v4l2_camera.*`; `nitid-cli camera`; player `--camera` / F10 | needs v4l2loopback loaded (root, once per boot) |
 | Arch package (5) | `packaging/arch/PKGBUILD` | postponed |
+| Shared app core (7) | ✅ 0.9: `apps/core/` (`Player`, `parse_app_options`, keys, stats text) | `nitid` identical to 0.8.0 (tests/v0.9/01) |
+| Qt Quick interface (7) | 0.9: engine texture output (`output/texture_presenter.*`, spike Q1); 0.10: `apps/nitid-qt/` | Qt adopts the engine's instance + device; engine calls on Qt's render thread |
 | More CLI commands | `apps/nitid-cli/src/commands/<name>.cpp` + register in `commands.hpp` | one file per subcommand |

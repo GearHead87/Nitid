@@ -6,12 +6,12 @@
 
 cmake_minimum_required(VERSION 3.25)
 
-project(nitid-cli VERSION 0.8.0 LANGUAGES CXX)
+project(nitid-cli VERSION 0.9.0 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 
 if(NOT TARGET nitid::nitid)
-  find_package(libnitid 0.8 CONFIG REQUIRED)
+  find_package(libnitid 0.9 CONFIG REQUIRED)
 endif()
 
 find_package(CLI11 REQUIRED CONFIG)

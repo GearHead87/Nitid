@@ -12,7 +12,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
 
-find_package(libnitid 0.8 CONFIG REQUIRED)
+find_package(libnitid 0.9 CONFIG REQUIRED)
 find_package(Qt6 6.6 REQUIRED COMPONENTS Gui Quick)
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../../apps/core core)
 

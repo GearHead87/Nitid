@@ -8,6 +8,33 @@ release workflow puts that section at the top of the GitHub release, followed by
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-29
+
+Phase 7, part 1: the groundwork for `nitid-qt`, a second desktop app with a Qt Quick interface next to `nitid`.
+Nothing changes for users: `nitid` behaves, looks and prints exactly as in 0.8.0 (tested bit for bit). Test
+results: [tests/v0.9](https://github.com/GearHead87/Nitid/blob/main/tests/v0.9/README.md).
+
+### Added
+- **Texture output in the engine** (`Engine::attach_texture_output`, `texture_image`, `render_texture_frame`):
+  for an app whose UI toolkit owns the window's swapchain. The engine draws the window picture (letterboxed
+  video, compare view) into an image the app samples, recording its commands into the app's command buffer.
+  - Spike Q1 shows it with Qt Quick on Nitid's own Vulkan device: the same picture as `nitid`, bit for bit, and
+    the same pacing (165 fps at 165 Hz, with and without frame generation). [tools/spikes/q1-qt-quick](https://github.com/GearHead87/Nitid/blob/main/tools/spikes/q1-qt-quick/NOTES.md).
+  - `VulkanDevice` gained `queue_index`; `TextureTarget`, `TextureImage` are new in `window.hpp`.
+
+### Changed
+- **Shared app core** (`apps/core`): the player logic that is not drawing (opening files and live input, the
+  actions behind the keys, presets, recording and camera toggles, notices, the window title, terminal output,
+  test hooks) and the GUI apps' command line moved out of `apps/nitid` into a library both GUI apps use.
+  `apps/nitid` is now only the SDL window and the Dear ImGui interface.
+- **Engine:** window output goes through an `output::Presenter` interface (the swapchain presenter and the new
+  texture presenter share the code that draws the picture).
+
+### Known limits
+- **`nitid-qt` itself comes in 0.10.** The spike is a test program, not shipped.
+- **Texture output timing:** the engine can't see when frames reach the screen; it counts gaps between frames, and
+  the A/V-sync delay is an estimate (3 refreshes) unless the app passes one.
+
 ## [0.8.0] - 2026-11-29
 
 Phase 5, output and polish: export and recording with NVENC, a virtual camera, picture adjustments (sharpening,
@@ -301,7 +328,8 @@ display, on Linux. Test results: [tests/v0.1](https://github.com/GearHead87/Niti
 - No audio, no seeking, no on-screen menu and no HDR output yet.
 - Needs an NVIDIA RTX GPU; frame generation needs RTX 40 or 50.
 
-[Unreleased]: https://github.com/GearHead87/Nitid/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/GearHead87/Nitid/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/GearHead87/Nitid/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/GearHead87/Nitid/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/GearHead87/Nitid/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/GearHead87/Nitid/compare/v0.5.0...v0.6.0

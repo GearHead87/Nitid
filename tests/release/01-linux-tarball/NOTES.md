@@ -115,6 +115,21 @@ Found while building: Ubuntu 24.04's Vulkan headers only know the old name of th
   - **Export:** a 2560x1440 NVENC export from each build decodes to identical frames (`bf8b2edc…`), at 10.2x real time.
 - **DLSS 5:** one and two layers as in 0.7.0; no helper processes or shared files left.
 
+## 0.9.0 (2026-11-29)
+
+[output-2026-11-29-v0.9.0.md](output-2026-11-29-v0.9.0.md): tarball 13 MB.
+- **What's new in the tarball:** nothing a user sees. `nitid` is now built on the shared app core (`apps/core`), and
+  libnitid has texture output (for `nitid-qt` in 0.10).
+- **Same as 0.8.0:** every player run (VSR + frame gen, FSR + seek, frame gen HIGH + compare, live input, DLSS,
+  DLSS 5 one and two layers, recording: 984 HEVC frames with AAC, camera, presets).
+- **Release vs developer build:** identical frames for all six jobs (the same hashes as 0.8.0).
+- **The first run** ([output-2026-11-29-v0.9.0-run1.md](output-2026-11-29-v0.9.0-run1.md)) had three player rows
+  changed from outside: frame generation switched to DLSS (the D key), the recording ended after 3 frames (a seek
+  ends it), and the two-layer DLSS 5 row ended "starting" (E: off and on again). The test windows take the keyboard
+  focus, so typing on the desktop reaches them. Its two-layer bench of the developer build also differed once; three
+  repeats and the second full run gave the 0.8.0 hashes. The second run, with nobody typing, matched 0.8.0 in every
+  row.
+
 ## Findings
 
 - **The DLSS runtime comes from NVIDIA's GitHub SDK repository** (raw files at a pinned tag, SHA-256 checked by
