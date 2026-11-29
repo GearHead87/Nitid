@@ -15,6 +15,7 @@
 #include "output/recorder.hpp"
 #include "output/v4l2_camera.hpp"
 #include "output/swapchain_presenter.hpp"
+#include "output/texture_presenter.hpp"
 #include "pipeline/frame_clock.hpp"
 #include "pipeline/pipeline.hpp"
 #include "pipeline/render_ahead.hpp"
@@ -193,10 +194,11 @@ struct Engine::Impl {
         return g;
     }
 
-    void ensure_device(VkSurfaceKHR surface)
+    // surface: the window's (it must be presentable); app_swapchain: texture output (the app makes a swapchain).
+    void ensure_device(VkSurfaceKHR surface, bool app_swapchain = false)
     {
         if (vk->has_device()) return;
-        vk->create_device(surface, dlss ? dlss->device_extensions() : std::vector<std::string>{});
+        vk->create_device(surface, dlss ? dlss->device_extensions() : std::vector<std::string>{}, app_swapchain);
         caps.optical_flow = vk->optical_flow;
         if (!dlss) return;
         std::string why;
@@ -556,6 +558,40 @@ void Engine::attach_window(const WindowTarget& target)
     set_refresh_rate(target.refresh_hz);
 }
 
+void Engine::attach_texture_output(const TextureTarget& target)
+{
+    Impl& m = *impl_;
+    if (m.vk->has_device() && !m.vk->swapchain)
+        throw Error("attach_texture_output() must be called before open_file()");
+    m.ensure_device(VK_NULL_HANDLE, true);
+    m.presenter = std::make_unique<output::TexturePresenter>(*m.vk, *m.cuda, Size{target.width, target.height},
+                                                             target.display_latency_s);
+    set_refresh_rate(target.refresh_hz);
+}
+
+TextureImage Engine::texture_image() const
+{
+    TextureImage t;
+    if (auto* tp = dynamic_cast<output::TexturePresenter*>(impl_->presenter.get())) {
+        t.image = tp->image();
+        t.width = std::max(1u, tp->window_size().w);
+        t.height = std::max(1u, tp->window_size().h);
+    }
+    return t;
+}
+
+bool Engine::render_texture_frame(VkCommandBuffer cmd)
+{
+    auto* tp = dynamic_cast<output::TexturePresenter*>(impl_->presenter.get());
+    if (!tp) throw Error("render_texture_frame() needs attach_texture_output() first");
+    tp->begin(cmd);
+    struct End {
+        output::TexturePresenter* tp;
+        ~End() { tp->end(); }
+    } end{tp};
+    return render_frame();
+}
+
 void Engine::resize_window(std::uint32_t width, std::uint32_t height)
 {
     if (impl_->presenter) impl_->presenter->resize({width, height});
@@ -692,6 +728,7 @@ VulkanDevice Engine::vulkan_device() const
     d.physical_device = m.vk->phys;
     d.device = m.vk->device;
     d.queue_family = m.vk->queue_family;
+    d.queue_index = 0;
     d.queue = m.vk->queue;
     if (m.presenter) {
         d.window_format = m.presenter->format();

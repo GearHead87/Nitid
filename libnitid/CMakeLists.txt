@@ -162,6 +162,7 @@ add_library(libnitid
   # output: window presenter (recording and virtual camera later)
   src/output/swapchain_presenter.cpp
   src/output/video_blit.cpp
+  src/output/texture_presenter.cpp
   src/output/recorder.cpp      # NVENC recording / export (libavcodec, CUDA frames)
   src/output/v4l2_camera.cpp   # virtual camera (v4l2loopback)
 )

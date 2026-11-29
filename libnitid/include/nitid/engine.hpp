@@ -148,8 +148,21 @@ public:
     // Overlay: the app draws on top of the video (on-screen controls). nullptr = none.
     void set_overlay(OverlayCallback overlay);
     VulkanDevice vulkan_device() const;
-    // Test hook: saves the next window image (exactly what is presented) as a PPM file.
+    // Test hook: saves the next window image (exactly what is presented; texture output: the picture without the
+    // app's UI) as a PPM file.
     void capture_next_window_frame(const std::string& ppm_path);
+
+    // --- Texture output (0.9) ------------------------------------------------------------------------
+    // Instead of attach_window(), for an app whose UI toolkit owns the swapchain (nitid-qt). Creates the device
+    // (with the swapchain extension for the app; EngineOptions::instance_extensions must hold the app's surface
+    // extensions); the app then uses vulkan_device() for its own rendering. resize_window(), set_refresh_rate(),
+    // compare mode, recording, the camera and the test hook work as with a window.
+    void attach_texture_output(const TextureTarget& target);
+    TextureImage texture_image() const;  // changes only when resize_window() changes the size
+    // Once per display refresh, from the render thread: renders the frame for the coming refresh and records the
+    // commands that draw it into texture_image() into `cmd` (one of the app's, recording, outside a render pass,
+    // submitted on vulkan_device().queue before the image is sampled). Returns what render_frame() returns.
+    bool render_texture_frame(VkCommandBuffer cmd);
 
     // --- Headless output -----------------------------------------------------------------------
     // Produces frames at source fps x multiplier (or source fps with frame gen off), as fast as possible.

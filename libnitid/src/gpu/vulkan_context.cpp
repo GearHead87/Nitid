@@ -91,16 +91,18 @@ std::vector<std::string> VulkanContext::available_device_extensions() const
     return out;
 }
 
-void VulkanContext::create_device(VkSurfaceKHR surface, const std::vector<std::string>& optional)
+void VulkanContext::create_device(VkSurfaceKHR surface, const std::vector<std::string>& optional, bool app_swapchain)
 {
     auto avail = available_device_extensions();
     std::vector<const char*> exts = {VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME, VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME};
     for (auto e : exts)
         if (!contains(avail, e)) failf("Vulkan device extension not available: {}", e);
-    if (surface) {
+    if (surface || app_swapchain) {
         if (!contains(avail, VK_KHR_SWAPCHAIN_EXTENSION_NAME)) fail("Vulkan swapchain extension not available");
         exts.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
         swapchain = true;
+    }
+    if (surface) {
         present_wait = contains(avail, VK_KHR_PRESENT_ID_EXTENSION_NAME) && contains(avail, VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
         if (present_wait) {
             exts.push_back(VK_KHR_PRESENT_ID_EXTENSION_NAME);

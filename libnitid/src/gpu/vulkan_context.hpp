@@ -20,7 +20,9 @@ public:
 
     // Creates the device. Call once, after any surface exists (so present support can be checked).
     // `optional_extensions`: enabled when all of them are available (DLSS needs a set of them; see ngx_extensions).
-    void create_device(VkSurfaceKHR surface_or_null, const std::vector<std::string>& optional_extensions = {});
+    // `app_swapchain`: no surface of ours, but the app makes a swapchain on this device (texture output).
+    void create_device(VkSurfaceKHR surface_or_null, const std::vector<std::string>& optional_extensions = {},
+                       bool app_swapchain = false);
     bool has_device() const { return device != VK_NULL_HANDLE; }
 
     uint32_t memory_type(uint32_t bits, VkMemoryPropertyFlags want) const;
