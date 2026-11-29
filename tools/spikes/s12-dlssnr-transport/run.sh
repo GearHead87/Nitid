@@ -4,7 +4,7 @@
 #   tools/spikes/s12-dlssnr-transport/run.sh [proton name]      (default: GE-Proton11-12)
 #
 # Builds the helper (libnitid/dlss5-helper/build.sh) and the client, then runs 1080p and 4K with each transport,
-# 32 frames each. Needs nvngx_dlssnr.dll ($NITID_DLSSNR_DLL, default: the copy from S11).
+# 32 frames each. Needs nvngx_dlssnr.dll ($NITID_DLSSNR_DLL, default: the copy nitid-setup-dlss5 installed).
 # Output: output-<date>.md here.
 set -uo pipefail
 root="$(cd "$(dirname "$0")/../../.." && pwd)"
