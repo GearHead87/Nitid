@@ -164,6 +164,32 @@ std::string size_text(std::uint64_t bytes) { return std::format("{:.1f} MB", dou
 
 } // namespace
 
+void App::toggle_camera()
+{
+    if (engine_->camera_active()) {
+        engine_->stop_camera();
+        was_camera_ = false;
+        std::println("Virtual camera off");
+        ui_.notice("virtual camera off", clock_now());
+        return;
+    }
+    nitid::CameraOptions co;
+    co.device = opts_.camera_device;
+    co.width = opts_.camera_w;
+    co.height = opts_.camera_h;
+    try {
+        engine_->start_camera(co);
+    } catch (const nitid::Error& e) {
+        std::println(stderr, "{}", e.what());
+        ui_.notice(e.what(), clock_now());
+        return;
+    }
+    was_camera_ = true;
+    const auto dev = engine_->stats().camera_device;
+    std::println("Virtual camera on: {} ({}x{})", dev, co.width, co.height);
+    ui_.notice(std::format("virtual camera: {} ({}x{}), F10 stops", dev, co.width, co.height), clock_now());
+}
+
 void App::toggle_record(const std::string& path)
 {
     if (!has_source_) return;
@@ -299,6 +325,7 @@ int App::run()
     else if (!opts_.pipewire.empty()) open_live(opts_.pipewire);
     else if (!opts_.file.empty() && open(opts_.file) && opts_.start_s > 0) engine_->seek(opts_.start_s);
     if (!opts_.record_file.empty()) toggle_record(opts_.record_file);
+    if (opts_.camera_start) toggle_camera();
     SDL_SyncWindow(window_);
     sync_display();
     print_help(keys_);
@@ -358,6 +385,11 @@ int App::run()
         if (ua.capture_screen) open_live("");
         if (ua.toggle_fullscreen) handle(Action::ToggleFullscreen);
         if (ua.toggle_record) toggle_record();
+        if (ua.toggle_camera) toggle_camera();
+        if (was_camera_ && !engine_->camera_active()) {  // stopped by an error (e.g. the device went away)
+            was_camera_ = false;
+            ui_.notice("virtual camera stopped: " + engine_->stats().camera_note, now);
+        }
         if (was_recording_ && !engine_->recording()) {  // the engine ended it (seek, size change, error)
             was_recording_ = false;
             const auto r = engine_->last_recording();
@@ -443,6 +475,7 @@ void App::handle(Action a)
         case Action::CaptureScreen: open_live(""); return;
         case Action::NextPreset: next_preset(); return;
         case Action::ToggleRecord: toggle_record(); return;
+        case Action::ToggleCamera: toggle_camera(); return;
         case Action::ToggleUi: ui_.state().visible = !ui_.state().visible; return;
         case Action::ToggleStatsPanel: ui_.state().show_stats = !ui_.state().show_stats; return;
         case Action::ToggleSettingsPanel: ui_.state().show_settings = !ui_.state().show_settings; return;

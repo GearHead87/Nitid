@@ -49,6 +49,13 @@ struct RecordResult {
     std::string ended;  // why it ended, if not by stop_recording(): "seeking ends a recording", ...
 };
 
+// Virtual camera (0.8): Nitid's picture as a webcam through v4l2loopback.
+struct CameraOptions {
+    std::string device;                // /dev/videoN; empty = the first v4l2loopback device
+    std::uint32_t width = 1920, height = 1080;  // the camera's size (the picture is scaled to fit, black bars)
+    double max_fps = 60;
+};
+
 // What this machine can do. Filled in by Engine::create().
 struct Capabilities {
     std::string gpu_name;
@@ -168,6 +175,14 @@ public:
     RecordResult stop_recording();  // finishes the file (also done when the source closes)
     bool recording() const noexcept;
     RecordResult last_recording() const;  // the last finished recording (window output: also one the engine ended)
+
+    // --- Virtual camera (0.8) ----------------------------------------------------------------------
+    // From now on every frame shown (window output; also while paused, up to max_fps) or produced (headless) goes to
+    // a v4l2loopback device as YUYV. Works with screen capture too. Throws nitid::Error if the device can't be used
+    // (it says how to load v4l2loopback).
+    void start_camera(const CameraOptions& options);
+    void stop_camera();
+    bool camera_active() const noexcept;
 
 private:
     Engine();

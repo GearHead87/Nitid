@@ -47,6 +47,12 @@ int main(int argc, char** argv)
     cli.add_option("--record-quality", o.record_quality, "Recording quality (NVENC CQ, lower = better), 1-51")
         ->check(CLI::Range(1, 63))
         ->capture_default_str();
+    auto* cam = cli.add_option("--camera", o.camera_device,
+                               "Virtual camera from the start: send the picture to this v4l2loopback device (\"\" = the first one); F10 "
+                               "turns it on / off")
+                    ->expected(0, 1);
+    std::string camera_size = "1920x1080";
+    cli.add_option("--camera-size", camera_size, "Virtual camera size WxH (the picture is scaled to fit)")->capture_default_str();
     cli.add_option("--pipewire", o.pipewire, "Live input from a PipeWire video node (id, name or serial) instead of a file");
     cli.add_option("--start", o.start_s, "Start at this time in seconds");
     cli.add_flag("!--no-audio", o.open.audio, "Play without sound");
@@ -99,6 +105,11 @@ int main(int argc, char** argv)
     }
 
     nitid::parse_video_codec(record_codec, o.record_codec);
+    o.camera_start = cam->count() > 0;
+    if (std::sscanf(camera_size.c_str(), "%ux%u", &o.camera_w, &o.camera_h) != 2) {
+        std::println(stderr, "--camera-size must look like 1920x1080");
+        return 2;
+    }
     std::sort(o.capture_at.begin(), o.capture_at.end());
     for (const auto& t : test_seeks) {
         double at = 0, to = 0;

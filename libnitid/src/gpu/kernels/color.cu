@@ -153,3 +153,42 @@ extern "C" __global__ void rgba_to_nv12(const uchar4* rgba, int src_w, int w, in
     uv[0] = (unsigned char)fminf(fmaxf(128.0f + 224.0f * (cb * 0.25f) + 0.5f, 0.0f), 255.0f);
     uv[1] = (unsigned char)fminf(fmaxf(128.0f + 224.0f * (cr * 0.25f) + 0.5f, 0.0f), 255.0f);
 }
+
+// --- Output: RGBA8 -> YUYV for the virtual camera (v4l2loopback) ----------------------------------------------------
+
+// BT.601 limited range (what webcam YUYV is read as). The source (sw x sh) is scaled to fit (fx, fy, fw, fh) inside
+// the w x h camera frame (bilinear), with black around it. One thread per two pixels (Y0 U Y1 V).
+__device__ __forceinline__ float3 rgba_sample(const uchar4* src, int sw, int sh, float x, float y)
+{
+    x = fminf(fmaxf(x - 0.5f, 0.0f), float(sw - 1));
+    y = fminf(fmaxf(y - 0.5f, 0.0f), float(sh - 1));
+    const int x0 = int(x), y0 = int(y), x1 = min(x0 + 1, sw - 1), y1 = min(y0 + 1, sh - 1);
+    const float ax = x - x0, ay = y - y0;
+    const uchar4 a = src[size_t(y0) * sw + x0], b = src[size_t(y0) * sw + x1], c = src[size_t(y1) * sw + x0], d = src[size_t(y1) * sw + x1];
+    const float k = 1.0f / 255.0f;
+    return make_float3(((a.x * (1 - ax) + b.x * ax) * (1 - ay) + (c.x * (1 - ax) + d.x * ax) * ay) * k,
+                       ((a.y * (1 - ax) + b.y * ax) * (1 - ay) + (c.y * (1 - ax) + d.y * ax) * ay) * k,
+                       ((a.z * (1 - ax) + b.z * ax) * (1 - ay) + (c.z * (1 - ax) + d.z * ax) * ay) * k);
+}
+
+extern "C" __global__ void rgba_to_yuyv(const uchar4* src, int sw, int sh, unsigned char* dst, int w, int h, int fx, int fy, int fw,
+                                        int fh)
+{
+    const int px = (blockIdx.x * blockDim.x + threadIdx.x) * 2, y = blockIdx.y * blockDim.y + threadIdx.y;
+    if (px >= w || y >= h) return;
+    float yy[2], cb = 0, cr = 0;
+    for (int i = 0; i < 2; ++i) {
+        const int x = px + i;
+        float3 c = make_float3(0, 0, 0);
+        if (x >= fx && x < fx + fw && y >= fy && y < fy + fh)
+            c = rgba_sample(src, sw, sh, (x - fx + 0.5f) * float(sw) / fw, (y - fy + 0.5f) * float(sh) / fh);
+        yy[i] = 0.299f * c.x + 0.587f * c.y + 0.114f * c.z;
+        cb += (c.z - yy[i]) / 1.772f;
+        cr += (c.x - yy[i]) / 1.402f;
+    }
+    unsigned char* o = dst + (size_t(y) * w + px) * 2;
+    o[0] = (unsigned char)(16.0f + 219.0f * yy[0] + 0.5f);
+    o[1] = (unsigned char)fminf(fmaxf(128.0f + 224.0f * cb * 0.5f + 0.5f, 0.0f), 255.0f);
+    o[2] = (unsigned char)(16.0f + 219.0f * yy[1] + 0.5f);
+    o[3] = (unsigned char)fminf(fmaxf(128.0f + 224.0f * cr * 0.5f + 0.5f, 0.0f), 255.0f);
+}

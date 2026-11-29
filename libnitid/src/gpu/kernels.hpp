@@ -46,9 +46,14 @@ public:
     void rgba_to_nv12(CUdeviceptr rgba, int src_w, int w, int h, CUdeviceptr y, size_t y_pitch, CUdeviceptr uv, size_t uv_pitch,
                       CUstream stream);
 
+    // Virtual camera: RGBA8 sw x sh -> YUYV w x h (BT.601 limited), scaled to fit with black bars. w even.
+    bool has_yuyv() const { return yuyv_ != nullptr; }
+    void rgba_to_yuyv(CUdeviceptr rgba, int sw, int sh, CUdeviceptr yuyv, int w, int h, CUstream stream);
+
 private:
     CUmodule module_ = nullptr;
     CUfunction nv12_ = nullptr;
+    CUfunction yuyv_ = nullptr;
     CUfunction luma_ = nullptr;
     CUfunction flow_ = nullptr;
     CUfunction rgbx_ = nullptr;

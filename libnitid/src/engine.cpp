@@ -13,6 +13,7 @@
 #include "input/pipewire_capture.hpp"
 #include "input/screencast_portal.hpp"
 #include "output/recorder.hpp"
+#include "output/v4l2_camera.hpp"
 #include "output/swapchain_presenter.hpp"
 #include "pipeline/frame_clock.hpp"
 #include "pipeline/pipeline.hpp"
@@ -72,6 +73,24 @@ struct Engine::Impl {
     double record_start = 0, record_last = -1;   // window: recording time = shown time - start
     Size record_size;
     RecordResult last_record;
+    std::unique_ptr<output::V4l2Camera> camera;
+    std::string camera_note;
+
+    void camera_frame(CUdeviceptr ptr, Size size, double t)
+    {
+        if (!camera) return;
+        try {
+            camera->send(ptr, size.w, size.h, t);
+        } catch (const Error& e) {
+            log::error("{}", e.what());
+            camera_note = e.what();
+            camera.reset();
+        }
+    }
+    static double wall_s()
+    {
+        return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
 
     // Window output: one shown frame (t: the video's time in seconds, or the arrival time for live input).
     void record_window_frame(CUdeviceptr ptr, Size size, double t, double nominal_fps)
@@ -253,6 +272,10 @@ Engine::~Engine()
             log::error("{}", e.what());
         }
     }
+    if (impl_->camera) {
+        impl_->cuda->make_current();
+        impl_->camera.reset();
+    }
     impl_->ahead.reset();  // stops the worker before the pipeline goes
     impl_->audio.reset();
     impl_->pipe.reset();
@@ -403,6 +426,10 @@ Stats Engine::stats() const
     if (m.ahead) m.ahead->fill_stats(s);
     else if (m.pipe) m.pipe->fill_stats(s);
     if (m.source) s.source_fps = m.source->info().fps;
+    s.camera_active = m.camera != nullptr;
+    s.camera_device = m.camera ? m.camera->device() : std::string();
+    s.camera_frames = m.camera ? m.camera->frames() : 0;
+    s.camera_note = m.camera_note;
     if (m.recorder || m.record_pending) {
         s.recording = true;
         s.record_s = std::max(0.0, m.record_last);
@@ -599,6 +626,7 @@ bool Engine::render_frame()
                                                                       : m.refresh_hz;
         m.record_window_frame(f->ptr, f->size, f->pos / fps, nominal);
     }
+    if (m.camera) m.camera_frame(f->ptr, f->size, Impl::wall_s());
     m.count_output();
     return true;
 }
@@ -631,6 +659,7 @@ bool Engine::render_live()
     m.output_ms.add(m.settings.compare ? m.presenter->present(out->ptr, out->size, out->orig, out->orig_size, m.compare_split)
                                        : m.presenter->present(out->ptr, out->size));
     if (m.recorder || m.record_pending) m.record_window_frame(out->ptr, out->size, out->arrival_s, m.refresh_hz);
+    if (m.camera) m.camera_frame(out->ptr, out->size, Impl::wall_s());
     m.count_output();
     return true;
 }
@@ -645,6 +674,7 @@ bool Engine::end_of_source()
     // Keep showing the last frame (and the app's overlay) until the app seeks or closes.
     auto last = m.ahead->shown();
     m.presenter->present(last ? last->ptr : 0, last ? last->size : pipeline::Size{});
+    if (m.camera && last) m.camera_frame(last->ptr, last->size, Impl::wall_s());
     return false;
 }
 
@@ -715,10 +745,9 @@ bool Engine::render_headless(std::span<std::uint8_t> rgba)
     if (!out) return false;
     ++m.headless_n;
     m.position_s = position / m.source->info().fps;
-    if (m.recorder) {
-        m.cuda->sync();  // (the recorder converts on its own stream)
-        m.recorder->add(out->ptr, out->size.w, 0);
-    }
+    if (m.recorder || m.camera) m.cuda->sync();  // (they convert on their own streams)
+    if (m.recorder) m.recorder->add(out->ptr, out->size.w, 0);
+    if (m.camera) m.camera_frame(out->ptr, out->size, position / m.source->info().fps);
     if (!rgba.empty()) {
         size_t bytes = size_t(out->size.w) * out->size.h * 4;
         if (rgba.size() < bytes) throw Error("render_headless(): output buffer too small");
@@ -762,6 +791,25 @@ RecordResult Engine::stop_recording()
     m.cuda->make_current();
     return m.stop_record("");
 }
+
+void Engine::start_camera(const CameraOptions& options)
+{
+    Impl& m = *impl_;
+    if (!m.cuda || !m.kernels) throw Error("start_camera() needs the GPU device (open a source or attach a window first)");
+    m.cuda->make_current();
+    m.camera.reset();
+    m.camera_note.clear();
+    m.camera = std::make_unique<output::V4l2Camera>(*m.cuda, *m.kernels, options.device, options.width, options.height, options.max_fps);
+}
+
+void Engine::stop_camera()
+{
+    Impl& m = *impl_;
+    m.cuda->make_current();
+    m.camera.reset();
+}
+
+bool Engine::camera_active() const noexcept { return impl_->camera != nullptr; }
 
 bool Engine::recording() const noexcept { return impl_->recorder != nullptr || impl_->record_pending.has_value(); }
 

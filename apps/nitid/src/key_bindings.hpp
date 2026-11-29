@@ -55,6 +55,7 @@ enum class Action {
     CaptureScreen,
     NextPreset,
     ToggleRecord,
+    ToggleCamera,
 };
 
 struct ActionInfo {

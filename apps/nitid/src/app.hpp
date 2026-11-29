@@ -30,6 +30,10 @@ struct AppOptions {
     std::string record_dir;      // empty: ~/Videos/Nitid (XDG_VIDEOS_DIR)
     nitid::VideoCodec record_codec = nitid::VideoCodec::Hevc;
     int record_quality = 23;
+    // Virtual camera (F10): device ("" = first v4l2loopback), size; camera_start: on from the start (--camera)
+    bool camera_start = false;
+    std::string camera_device;
+    uint32_t camera_w = 1920, camera_h = 1080;
     nitid::Settings settings;
     nitid::OpenOptions open;
     bool fullscreen = false;
@@ -83,6 +87,8 @@ private:
     std::string last_preset_;  // next-preset (K) goes on from here
     void next_preset();
     void toggle_record(const std::string& path = {});
+    void toggle_camera();
+    bool was_camera_ = false;
     bool was_recording_ = false;  // to notice when the engine ends a recording (seek, size change)
     double clock_now() const;
     std::chrono::steady_clock::time_point t_start_ = std::chrono::steady_clock::now();

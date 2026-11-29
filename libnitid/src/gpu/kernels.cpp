@@ -4,6 +4,8 @@
 #include "core/log.hpp"
 #include "gpu/cuda_context.hpp"
 
+#include <cmath>
+
 #if NITID_HAVE_KERNELS
 #include "nitid_kernels_ptx.h"  // generated: const char nitid_kernels_ptx[]
 #endif
@@ -56,6 +58,7 @@ Kernels::Kernels()
     }
     if (cuModuleGetFunction(&rgbx_, module_, "rgbx_to_rgba") != CUDA_SUCCESS) rgbx_ = nullptr;
     if (cuModuleGetFunction(&nv12_, module_, "rgba_to_nv12") != CUDA_SUCCESS) nv12_ = nullptr;
+    if (cuModuleGetFunction(&yuyv_, module_, "rgba_to_yuyv") != CUDA_SUCCESS) yuyv_ = nullptr;
     if (cuModuleGetFunction(&luma_, module_, "rgba_to_luma") != CUDA_SUCCESS ||
         cuModuleGetFunction(&flow_, module_, "flow_to_motion") != CUDA_SUCCESS)
         luma_ = flow_ = nullptr;
@@ -112,6 +115,18 @@ void Kernels::rgba_to_nv12(CUdeviceptr rgba, int src_w, int w, int h, CUdevicept
     if (!nv12_) failf("encoder colour conversion kernel missing");
     void* args[] = {&rgba, &src_w, &w, &h, &y, &y_pitch, &uv, &uv_pitch};
     NITID_CU(cuLaunchKernel(nv12_, div_up(w / 2, 16), div_up(h / 2, 16), 1, 16, 16, 1, 0, stream, args, nullptr));
+}
+
+void Kernels::rgba_to_yuyv(CUdeviceptr rgba, int sw, int sh, CUdeviceptr yuyv, int w, int h, CUstream stream)
+{
+    if (!yuyv_) failf("camera colour conversion kernel missing");
+    // Fit the source into w x h keeping its shape (even offsets / sizes for clean 4:2:2 pairs).
+    int fw = w, fh = int(std::lround(double(w) * sh / sw));
+    if (fh > h) fh = h, fw = int(std::lround(double(h) * sw / sh));
+    fw &= ~1;
+    int fx = ((w - fw) / 2) & ~1, fy = (h - fh) / 2;
+    void* args[] = {&rgba, &sw, &sh, &yuyv, &w, &h, &fx, &fy, &fw, &fh};
+    NITID_CU(cuLaunchKernel(yuyv_, div_up(w / 2, 16), div_up(h, 16), 1, 16, 16, 1, 0, stream, args, nullptr));
 }
 
 } // namespace nitid::gpu

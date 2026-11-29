@@ -45,6 +45,10 @@ struct Stats {
     double record_s = 0;          // seconds recorded so far
     std::int64_t record_frames = 0;
     std::string record_path;
+    bool camera_active = false;   // the virtual camera is on (Engine::start_camera)
+    std::string camera_device;
+    std::int64_t camera_frames = 0;
+    std::string camera_note;      // why it stopped, if it did
     bool adjust_active = false;   // picture adjustments run on the frames
     std::string adjust_note;      // what of them can't be used (a LUT file that can't be read)
 

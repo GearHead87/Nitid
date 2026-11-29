@@ -528,6 +528,23 @@ void PlayerUi::settings_panel(nitid::Engine& e, nitid::Settings& s, const nitid:
         else if (!st.adjust_note.empty()) dim_text(st.adjust_note);
     }
 
+    ImGui::SeparatorText("Output");
+    {
+        if (ImGui::Button(st.recording ? "Stop recording" : "Record")) a.toggle_record = true;
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Records the picture (not these controls) and the file's sound. Key: F9");
+        ImGui::SameLine();
+        if (st.recording) dim_text(std::format("{:.0f} s, {} frames: {}", st.record_s, st.record_frames, st.record_path));
+        else ImGui::NewLine();
+        if (ImGui::Button(st.camera_active ? "Camera off" : "Virtual camera")) a.toggle_camera = true;
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Sends the picture to a v4l2loopback webcam for browsers, OBS, Discord ... Key: F10\n"
+                              "Needs: sudo modprobe v4l2loopback exclusive_caps=1 card_label=\"Nitid Camera\"");
+        ImGui::SameLine();
+        if (st.camera_active) dim_text(std::format("{}: {} frames sent", st.camera_device, st.camera_frames));
+        else if (!st.camera_note.empty()) dim_text(st.camera_note);
+        else ImGui::NewLine();
+    }
+
     ImGui::SeparatorText("Frame generation");
     static const std::pair<FrameGen, const char*> kinds[] = {
         {FrameGen::VfxFrameGen, "VFX (NVIDIA video AI)"}, {FrameGen::DlssFrameGen, "DLSS (NVIDIA)"}, {FrameGen::Off, "Off"}};
