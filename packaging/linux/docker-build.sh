@@ -20,7 +20,8 @@ if [ "$(docker image inspect -f '{{ index .Config.Labels "nitid.deps" }}' "$imag
   docker build --label "nitid.deps=$deps_hash" -t "$image" "$here"
 fi
 
-docker run --rm \
+# Low CPU weight: when the machine is busy (a game, ...) the build yields; alone it still uses every core.
+docker run --rm --cpu-shares "${NITID_DOCKER_CPU_SHARES:-256}" \
   -v "$repo:/src:ro" \
   -v nitid-release-work:/work \
   -v "$out:/out" \

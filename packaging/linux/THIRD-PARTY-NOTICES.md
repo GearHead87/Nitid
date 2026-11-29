@@ -7,6 +7,7 @@ The Linux release tarball includes, or is built with, the following software. Th
 |---|---|---|---|
 | [FFmpeg](https://ffmpeg.org) (libavformat, libavcodec, libavutil, libswscale, libswresample) | 9.1 | LGPL 2.1 or later | Bundled as unmodified shared libraries in `lib/`, built with `--disable-gpl --disable-nonfree` (decoding with NVDEC; encoding only with NVENC, which FFmpeg opens from the NVIDIA driver at run time) |
 | [SDL](https://libsdl.org) | 3.4.20 | zlib | Bundled as a shared library in `lib/` |
+| [Qt](https://www.qt.io) (Core, Gui, DBus, Qml, Quick, Quick Controls, Quick Dialogs, Quick Layouts, Wayland client, xcb platform) | 6.12.1 | LGPL 3.0 (`licenses/Qt/`; the third-party code Qt bundles, e.g. HarfBuzz, PCRE2, under their own licenses in the same folders) | Bundled as unmodified shared libraries in `lib/`, its plugins and QML modules in `lib/qt6/`; used by `nitid-qt` |
 | [Dear ImGui](https://github.com/ocornut/imgui) | 1.93.0 | MIT | Compiled into `nitid` (on-screen controls) |
 | [CLI11](https://github.com/CLIUtils/CLI11) | 2.7.2 | BSD 3-Clause | Header-only, compiled into the programs |
 | [nv-codec-headers](https://github.com/FFmpeg/nv-codec-headers) | 12.2.72.0 | MIT | Headers compiled into FFmpeg (loads NVIDIA's decoder from the driver) |
@@ -19,6 +20,11 @@ The Linux release tarball includes, or is built with, the following software. Th
 <https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz> with the configure options in
 `packaging/linux/build-deps.sh` of the Nitid source for this release. You may replace them with your own build
 of a compatible FFmpeg version.
+
+**Qt source:** the bundled Qt libraries are built unchanged from Qt's source packages
+(<https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/>: qtbase, qtshadertools, qtdeclarative,
+qtwayland) with the options in `packaging/linux/build-deps.sh` of the Nitid source for this release. They are shared
+libraries found through `bin/qt.conf` and RPATH; you may replace them with your own build of a compatible Qt.
 
 **Not included: the NVIDIA VFX runtime.** Nitid's AI upscaling and frame generation use NVIDIA's VFX runtime
 (the `nvidia-vfx` package), which is NVIDIA software under NVIDIA's license. Nitid does not ship it; the

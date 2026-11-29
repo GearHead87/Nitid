@@ -7,6 +7,8 @@ Requirements
   - NVIDIA RTX GPU (frame generation: RTX 40 or 50 series) and a recent proprietary NVIDIA driver (tested: 620.73)
   - A 64-bit Linux with glibc 2.38+ and libstdc++ from GCC 13+ (Ubuntu 24.04+, Debian 13+, Fedora 39+, Arch, ...)
   - The Vulkan loader (package vulkan-icd-loader / libvulkan1) and zlib
+  - For nitid-qt (the player with a Qt interface; Qt itself is included): fontconfig, freetype, xkbcommon and the
+    Wayland client libraries; on an X11 session also the xcb libraries (libxcb-cursor0 etc.); all standard on desktops
   - For sound and screen capture: PipeWire, and for screen capture the desktop portal (xdg-desktop-portal with
     your desktop's backend, e.g. -kde or -gnome) and D-Bus; standard on current Wayland desktops
   - Optional: ffmpeg on PATH (only for `nitid-cli bench -o` video output; export and recording don't need it)
@@ -25,6 +27,8 @@ Start
        ./bin/nitid-cli info
   4. Play a video:
        ./bin/nitid video.mp4        (or start ./bin/nitid and open / drop a file in the window)
+     or the same player with a desktop-style (Qt Quick) interface; same options, keys and presets:
+       ./bin/nitid-qt video.mp4
      or enhance a screen or window (the desktop asks which one, every time; W or "Change..." picks another):
        ./bin/nitid --capture-screen
   5. Save the result as a video file (NVENC; the sound is copied):
@@ -41,10 +45,11 @@ Change the keys in ~/.config/nitid/keys.conf (./bin/nitid --keys prints them). P
 All options: ./bin/nitid --help   and   ./bin/nitid-cli --help
 
 Files
-  bin/            nitid (player), nitid-cli (info, export, camera, presets, bench), nitid-setup-vfx, nitid-setup-dlss,
-                  nitid-setup-dlss5
+  bin/            nitid (player), nitid-qt (the player with a Qt Quick interface), nitid-cli (info, export,
+                  camera, presets, bench), nitid-setup-vfx, nitid-setup-dlss, nitid-setup-dlss5; qt.conf (for nitid-qt)
   lib/            libnitid, its DLSS module (libnitid-dlss.so), the DLSS 5 helper (nitid/dlss5, a Windows
-                  program run under Proton) and the bundled FFmpeg and SDL3 libraries
+                  program run under Proton), the bundled FFmpeg, SDL3 and Qt libraries; lib/qt6: Qt's plugins and QML
+                  modules
   share/doc/nitid CHANGELOG.md, README.md, THIRD-PARTY-NOTICES.md, licenses/
 
 Source, issues and releases: https://github.com/GearHead87/Nitid

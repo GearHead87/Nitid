@@ -51,7 +51,7 @@ PKG_CONFIG_PATH="$deps/lib/pkgconfig" cmake -S "$repo" -B "$build" -G Ninja \
   -DNITID_VFX_INCLUDE_DIR="$vfx_inc" -DNITID_VFX_RUNTIME_DIR= \
   -DNITID_DLSS_SDK_DIR="$dlss_sdk" -DNITID_DLSS_SDK_VERSION="$DLSS_SDK_VERSION" -DNITID_DLSS_RUNTIME_DIR= \
   -DNITID_DLSS5_DEV_HELPER_DIR= \
-  -DNITID_BUILD_QT=OFF \
+  -DNITID_BUILD_QT=ON -DNITID_REQUIRE_QT=ON -DNITID_DEPLOY_QT=ON \
   -DNITID_BUILD_TESTS=ON
 cmake --build "$build"
 [ -f "$build/libnitid/libnitid-dlss.so" ] || { echo "the DLSS module was not built" >&2; exit 1; }
@@ -63,6 +63,16 @@ rm -rf "$stage"
 cmake --install "$build" --strip
 rm -rf "$stage/include" "$stage/lib/cmake" "$stage/lib/pkgconfig"   # runtime only, no development files
 find "$stage/lib" -name 'libnitid.so' -type l -delete                 # dev symlink; keep libnitid.so.N
+# Qt's deploy step picks the X11 platform plugin only; add the Wayland one (the usual session today). Same layout as
+# in Qt's install (lib/qt6/plugins), so its RPATH ($ORIGIN/../../..) finds lib/.
+for f in "$deps"/lib/qt6/plugins/platforms/libqwayland*.so; do
+  install -m 0755 "$f" "$stage/lib/qt6/plugins/platforms/"
+done
+# nitid-qt uses Qt Quick Controls' Basic style only: drop the other styles the QML deploy copies with the module.
+for style in Material Universal Imagine FluentWinUI3 Fusion; do
+  rm -rf "$stage/lib/qt6/qml/QtQuick/Controls/$style"
+  rm -f "$stage/lib/libQt6QuickControls2$style".so* "$stage/lib/libQt6QuickControls2${style}StyleImpl".so*
+done
 
 # Copy every library a Nitid binary needs from $deps (FFmpeg, SDL3), under its soname, and let them find each
 # other through RPATH $ORIGIN.

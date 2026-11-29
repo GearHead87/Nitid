@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts nitid and nitid-cli from a release folder with a clean environment (no LD_LIBRARY_PATH) and checks they
+# Starts nitid, nitid-qt and nitid-cli from a release folder with a clean environment (no LD_LIBRARY_PATH) and checks they
 # report the expected version. Needs no GPU: if the host has no NVIDIA driver, the CUDA link stub stands in for
 # libcuda.so.1 (the programs only start; nothing touches the GPU for --version / --help).
 #
@@ -30,6 +30,15 @@ check() {
 check "$stage/bin/nitid-cli" --version
 check "$stage/bin/nitid" --version
 "${env[@]}" "$stage/bin/nitid" --help > /dev/null
+check "$stage/bin/nitid-qt" --version
+"${env[@]}" "$stage/bin/nitid-qt" --help > /dev/null
+[ -f "$stage/bin/qt.conf" ] || { echo "FAILED: bin/qt.conf missing"; exit 1; }
+for p in wayland xcb; do  # the platform plugins: Wayland and X11 windows
+  ls "$stage/lib/qt6/plugins/platforms/" 2>/dev/null | grep -q "$p" || { echo "FAILED: Qt platform plugin $p missing"; exit 1; }
+done
+for q in QtQuick/Controls/Basic QtQuick/Dialogs QtQuick/Layouts; do
+  [ -d "$stage/lib/qt6/qml/$q" ] || { echo "FAILED: QML module $q missing"; exit 1; }
+done
 "${env[@]}" "$stage/bin/nitid-setup-vfx" --help > /dev/null
 "${env[@]}" "$stage/bin/nitid-setup-dlss" --help > /dev/null
 [ -f "$stage/lib/libnitid-dlss.so" ] || { echo "FAILED: lib/libnitid-dlss.so missing"; exit 1; }
