@@ -54,6 +54,7 @@ public:
 
     void set_source(input::FrameSource* source);  // nullptr = none; clears the ring
     void restart();                               // source restarted from frame 0
+    void set_live(bool live) { live_ = live; }    // live input (screen capture): processing time is latency
     // Output box (window size, or the requested headless size) and settings. Cheap when nothing changed.
     void configure(Size box, const Settings& settings);
 
@@ -117,6 +118,7 @@ private:
     bool cleanup_active_ = false;
     bool enhance_on_ = false;         // DLSS 5 wanted and available (it may still be starting)
     bool enhance_before_ = false;     // DLSS 5 on the source frame, before upscaling (else on the upscaled one)
+    bool live_ = false;
     bool enhance_running_ = false;    // the last frame went through DLSS 5
     bool enhance_reset_ = true;       // DLSS 5 history: start over with the next frame
     std::string enhance_note_;

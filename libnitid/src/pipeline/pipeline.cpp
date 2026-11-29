@@ -215,8 +215,10 @@ void Pipeline::configure(Size box, const Settings& settings)
             enhance_on_ = true;
             enhance_tuning_ = {unsigned(settings.dlss5_style), std::clamp(settings.dlss5_intensity, 0.0f, 1.0f)};
             // Where (when upscaling): on the upscaled frame (most detail) up to 1440p, on the source frame above that
-            // (4K: 4.8 instead of 15 ms per frame, close to the same look: tests/v0.6/02).
-            const bool big = uint64_t(work_.w) * work_.h > 2560ull * 1440;
+            // (4K: 4.8 instead of 15 ms per frame, close to the same look: tests/v0.6/02). Live input: always on the
+            // source frame, where each millisecond is latency and the frame is processed on the render thread
+            // (tests/v0.6/03).
+            const bool big = uint64_t(work_.w) * work_.h > 2560ull * 1440 || live_;
             enhance_before_ = up_ != Up::None && !(work_ == src_) &&
                               (settings.dlss5_placement == Dlss5Placement::BeforeUpscale ||
                                (settings.dlss5_placement == Dlss5Placement::Auto && big));

@@ -277,7 +277,7 @@ void PlayerUi::settings_panel(nitid::Engine& e, nitid::Settings& s, const nitid:
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("After upscaling adds the most detail but costs more (4K: ~15 ms per frame).\n"
                               "Before upscaling is much cheaper (1080p video: ~5 ms) and looks close.\n"
-                              "Auto: after up to 1440p, before above.");
+                              "Auto: after up to 1440p, before above (and for screen capture).");
         if (st.enhance_active)
             dim_text(std::format("{}x{}{}, {:.2f} ms per frame (DLSS 5 {:.2f} ms on the GPU)",
                                  st.enhance_before_upscale ? st.source_width : st.work_width,

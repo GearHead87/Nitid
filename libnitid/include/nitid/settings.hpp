@@ -62,7 +62,7 @@ enum class Dlss5Style : std::uint8_t { Default = 0, Natural = 1, Cinematic = 2 }
 // Where DLSS 5 runs when the video is upscaled. On the upscaled frame it adds the most fine detail but costs more
 // (4K: 15 ms per frame); on the source frame it is much cheaper (1080p: 4.8 ms) and looks close (tests/v0.6/02).
 enum class Dlss5Placement : std::uint8_t {
-    Auto,           // after upscaling up to 2560x1440, before upscaling above that
+    Auto,           // after upscaling up to 2560x1440, before upscaling above that and for live input
     BeforeUpscale,
     AfterUpscale,
 };

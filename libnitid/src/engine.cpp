@@ -81,6 +81,7 @@ struct Engine::Impl {
         capture = cap.get();
         source = std::move(cap);
         pipe = std::make_unique<pipeline::Pipeline>(*cuda, vfx, caps.super_res, caps.frame_gen, gpu_extras());
+        pipe->set_live(true);
         pipe->set_source(source.get());
         info = source->info();
         info.live = true;
