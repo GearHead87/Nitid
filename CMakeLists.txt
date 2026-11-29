@@ -6,6 +6,7 @@
 #   libnitid/        engine library  (installs a CMake package: find_package(libnitid))
 #   apps/nitid/      GUI player      (links libnitid)
 #   apps/nitid-cli/  headless tool   (links libnitid)
+#   apps/nitid-qt/   Qt Quick player (links libnitid, Qt 6)
 #
 # Inside this combined build the apps link the in-tree engine target directly;
 # when built standalone they locate an installed libnitid instead.
@@ -16,6 +17,7 @@ project(nitid_superbuild VERSION 0.9.0 LANGUAGES CXX)
 
 option(NITID_BUILD_GUI "Build the nitid GUI player" ON)
 option(NITID_BUILD_CLI "Build the nitid-cli headless tool" ON)
+option(NITID_BUILD_QT "Build nitid-qt, the player with a Qt Quick interface (needs Qt 6.7+)" ON)
 option(NITID_BUILD_TESTS "Build libnitid unit tests (ctest)" ON)
 
 if(NOT CMAKE_BUILD_TYPE)
@@ -35,4 +37,8 @@ endif()
 
 if(NITID_BUILD_CLI)
   add_subdirectory(apps/nitid-cli)
+endif()
+
+if(NITID_BUILD_QT)
+  add_subdirectory(apps/nitid-qt)
 endif()

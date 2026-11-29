@@ -272,7 +272,8 @@ void Player::before_render()
 
     // Test hooks.
     if (!opts_.capture_at.empty() && !first_frame_ && engine_->stats().position_s >= opts_.capture_at.front()) {
-        engine_->capture_next_window_frame(std::format("{}_{:.2f}s.ppm", opts_.capture_prefix, opts_.capture_at.front()));
+        const std::string path = std::format("{}_{:.2f}s.ppm", opts_.capture_prefix, opts_.capture_at.front());
+        if (!hooks_.capture_window || !hooks_.capture_window(path)) engine_->capture_next_window_frame(path);
         opts_.capture_at.erase(opts_.capture_at.begin());
     }
     if (!opts_.test_seeks.empty() && t >= opts_.test_seeks.front().first) {

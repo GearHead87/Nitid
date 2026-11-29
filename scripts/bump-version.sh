@@ -15,9 +15,9 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 cd "$repo"
 
 sed -i -E "s/^(project\([A-Za-z_-]+ VERSION )[0-9]+\.[0-9]+\.[0-9]+/\1$version/" \
-  CMakeLists.txt libnitid/CMakeLists.txt apps/nitid/CMakeLists.txt apps/nitid-cli/CMakeLists.txt
+  CMakeLists.txt libnitid/CMakeLists.txt apps/nitid/CMakeLists.txt apps/nitid-cli/CMakeLists.txt apps/nitid-qt/CMakeLists.txt
 sed -i -E "s/find_package\(libnitid [0-9]+\.[0-9]+ /find_package(libnitid $major_minor /" \
-  apps/nitid/CMakeLists.txt apps/nitid-cli/CMakeLists.txt apps/core/CMakeLists.txt
+  apps/nitid/CMakeLists.txt apps/nitid-cli/CMakeLists.txt apps/core/CMakeLists.txt apps/nitid-qt/CMakeLists.txt
 
 if grep -q "^## \[$version\]" CHANGELOG.md; then
   echo "CHANGELOG.md already has a $version section"

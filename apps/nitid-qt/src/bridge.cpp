@@ -1,0 +1,667 @@
+#include "bridge.hpp"
+
+#include "qt_keys.hpp"
+#include "stats_text.hpp"
+
+#include <QGuiApplication>
+#include <QQuickView>
+#include <QScreen>
+
+#include <vulkan/vulkan.h>
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <print>
+
+namespace nitid_qt {
+
+using nitid_app::Action;
+using nitid_app::Player;
+
+struct Bridge::Snapshot {
+    bool has_source = false, live = false, ended = false, paused = false;
+    double position = 0, duration = 0;
+    bool has_audio = false;
+    std::string audio, source_name, error, codec, decoder;
+    uint32_t src_w = 0, src_h = 0;
+    double src_fps = 0;
+    float volume = 1;
+    bool muted = false;
+    double audio_delay = 0;
+    float split = 0.5f;
+    nitid::Settings settings;
+    nitid::Stats stats;
+};
+
+namespace {
+
+QString q(const std::string& s) { return QString::fromStdString(s); }
+
+// Keys that repeat while held (seeking, volume); everything else acts once per press (as in nitid).
+bool repeats(Action a)
+{
+    switch (a) {
+        case Action::SeekBack:
+        case Action::SeekForward:
+        case Action::VolumeUp:
+        case Action::VolumeDown:
+        case Action::AudioEarlier:
+        case Action::AudioLater: return true;
+        default: return false;
+    }
+}
+
+bool is_app_action(Action a)
+{
+    switch (a) {
+        case Action::Quit:
+        case Action::OpenFile:
+        case Action::ToggleUi:
+        case Action::ToggleStatsPanel:
+        case Action::ToggleSettingsPanel:
+        case Action::ShowHelp:
+        case Action::ToggleFullscreen: return true;
+        default: return false;
+    }
+}
+
+} // namespace
+
+Bridge::Bridge(nitid_app::AppOptions options, QObject* parent) : QObject(parent), opts_(std::move(options))
+{
+    Player::Hooks hooks;
+    hooks.app_action = [this](Action a) { on_gui([this, a] { app_action(a); }); };
+    hooks.notice = [this](const std::string& text) { on_gui([this, t = q(text)] { emit notice(t); }); };
+    hooks.title_changed = [this] {
+        on_gui([this, t = q(player_->title())] {
+            if (view_) view_->setTitle(t);
+        });
+    };
+    hooks.file_opened = [this](const nitid::SourceInfo& src) { on_gui([this, src] { fit_window(src); }); };
+    hooks.capture_window = [this](const std::string& path) {
+        if (!ui_visible_atomic_) return false;  // no controls on screen: the engine saves the picture (exact frame)
+        on_gui([this, path] {
+            if (view_ && view_->grabWindow().save(q(path), "PPM")) std::println("saved window image to {}", path);
+        });
+        return true;
+    };
+    player_ = std::make_unique<Player>(opts_, std::move(hooks));
+    ui_visible_ = opts_.ui == 1 || (opts_.ui == -1 && opts_.capture_at.empty());
+    ui_visible_atomic_ = ui_visible_;
+    for (const auto& p : opts_.test_panels) {
+        if (p == "settings") show_settings_ = true;
+        if (p == "stats") show_stats_ = true;
+        if (p == "help") show_help_ = true;
+    }
+    snapshot_ = std::make_unique<Snapshot>();
+    timer_.setInterval(33);
+    connect(&timer_, &QTimer::timeout, this, &Bridge::update_properties);
+    timer_.start();
+    refreshPresets();
+}
+
+Bridge::~Bridge() = default;
+
+nitid::Engine& Bridge::create_engine(const std::vector<std::string>& instance_extensions, uint32_t width, uint32_t height,
+                                     double refresh_hz)
+{
+    player_->load_keys();
+    keys_ = player_->keys();
+    nitid::Engine& engine = player_->create_engine(instance_extensions);
+    nitid::TextureTarget target;
+    target.width = width;
+    target.height = height;
+    target.refresh_hz = refresh_hz > 1 ? refresh_hz : 60;
+    engine.attach_texture_output(target);
+    player_->configure_engine();
+
+    const auto& c = engine.capabilities();
+    caps_ = {{"gpu", q(c.gpu_name)},
+             {"superRes", c.super_res},
+             {"frameGen", c.frame_gen},
+             {"vfxError", q(c.vfx_error)},
+             {"dlssSuperRes", c.dlss_super_res},
+             {"dlssFrameGen", c.dlss_frame_gen},
+             {"dlssMaxMultiplier", c.dlss_max_multiplier},
+             {"dlssError", q(c.dlss_error)},
+             {"dlss5", c.dlss5},
+             {"dlss5Error", q(c.dlss5_error)},
+             {"dlss5Proton", q(c.dlss5_proton)},
+             {"maxLayers", nitid::kMaxDlss5Layers}};
+    take_snapshot();  // the QML starts with real values, not undefined ones
+    update_properties();
+    return engine;
+}
+
+void Bridge::set_view(QQuickView* view)
+{
+    view_ = view;
+    if (opts_.fullscreen) app_action(Action::ToggleFullscreen);
+}
+
+void Bridge::start()
+{
+    player_->start();
+    take_snapshot();
+    update_properties();
+}
+
+void Bridge::finish()
+{
+    quitting_ = true;
+    player_->finish();
+}
+
+// --- threads --------------------------------------------------------------------------------------------------------
+
+void Bridge::post(Command c)
+{
+    std::lock_guard lock(mutex_);
+    commands_.push_back(std::move(c));
+}
+
+void Bridge::on_gui(std::function<void()> f) { QMetaObject::invokeMethod(this, std::move(f), Qt::QueuedConnection); }
+
+void Bridge::render(void* vk_command_buffer)
+{
+    if (quitting_) return;
+    std::vector<Command> cmds;
+    {
+        std::lock_guard lock(mutex_);
+        cmds.swap(commands_);
+    }
+    for (auto& c : cmds) c(*player_);
+    player_->before_render();
+    const bool playing = player_->engine().render_texture_frame(static_cast<VkCommandBuffer>(vk_command_buffer));
+    if (!player_->after_render(playing) && !quitting_.exchange(true)) on_gui([] { QGuiApplication::quit(); });
+    take_snapshot();
+}
+
+void Bridge::take_snapshot()
+{
+    auto s = std::make_unique<Snapshot>();
+    nitid::Engine& e = player_->engine();
+    const nitid::SourceInfo* src = player_->source();
+    s->has_source = src != nullptr;
+    if (src) {
+        s->live = src->live;
+        s->duration = src->duration_s;
+        s->has_audio = src->has_audio;
+        s->audio = src->audio;
+        s->source_name = src->name;
+        s->codec = src->codec;
+        s->decoder = src->decoder;
+        s->src_w = src->width;
+        s->src_h = src->height;
+        s->src_fps = src->fps;
+    }
+    s->ended = player_->ended();
+    s->paused = e.paused();
+    s->position = e.position();
+    s->error = player_->error();
+    s->volume = e.volume();
+    s->muted = e.muted();
+    s->audio_delay = e.audio_delay();
+    s->split = e.compare_split();
+    s->settings = player_->settings();
+    s->stats = e.stats();
+    std::lock_guard lock(mutex_);
+    snapshot_ = std::move(s);
+    ++snapshot_version_;
+}
+
+// --- GUI side --------------------------------------------------------------------------------------------------------
+
+void Bridge::update_properties()
+{
+    std::unique_ptr<Snapshot> s;
+    {
+        std::lock_guard lock(mutex_);
+        if (snapshot_version_ == shown_version_) return;
+        shown_version_ = snapshot_version_;
+        s = std::make_unique<Snapshot>(*snapshot_);
+    }
+    const nitid::Stats& st = s->stats;
+    const nitid::Settings& cfg = s->settings;
+
+    // Status texts, worded as in nitid's settings panel.
+    auto f2 = [](double v) { return std::format("{:.2f}", v); };
+    std::string ups = st.upscaler_active
+                          ? std::format("{}x{} -> {}x{}{}, {} ms per frame", st.source_width, st.source_height, st.work_width,
+                                        st.work_height, st.upscaler_mode.empty() ? "" : " (" + st.upscaler_mode + ")",
+                                        f2(st.avg.upscale_ms))
+                          : "Not running: " + st.upscaler_note;
+    std::string cleanup = st.cleanup_active ? f2(st.avg.upscale_ms) + " ms per frame" : "Not running: " + st.cleanup_note;
+    std::string enhance;
+    if (st.enhance_active) {
+        std::string layers;
+        if (st.enhance_layers > 1)
+            for (int i = 0; i < cfg.dlss5_layer_count && i < nitid::kMaxDlss5Layers; ++i)
+                if (cfg.dlss5_layers[size_t(i)].enabled)
+                    layers += std::format("{}layer {} {:.2f} ms", layers.empty() ? "; " : ", ", i + 1,
+                                          st.avg.enhance_layer_gpu_ms[size_t(i)]);
+        enhance = std::format("{}x{}{}, {:.2f} ms per frame (DLSS 5 {:.2f} ms on the GPU{})",
+                              st.enhance_before_upscale ? st.source_width : st.work_width,
+                              st.enhance_before_upscale ? st.source_height : st.work_height,
+                              st.enhance_before_upscale ? " (before upscaling)" : "", st.avg.enhance_ms, st.avg.enhance_gpu_ms, layers);
+    } else {
+        enhance = st.enhance_note.empty() ? "Not running" : st.enhance_note;
+    }
+    std::string adjust = st.adjust_active ? std::format("{:.2f} ms per frame{}", st.avg.adjust_ms, st.adjust_note.empty() ? "" : "; " + st.adjust_note)
+                                          : st.adjust_note;
+    std::string fg = st.frame_gen_active
+                         ? std::format("{:.2f} ms per generated frame{}, {:.0f} fps on screen", st.avg.frame_gen_ms,
+                                       st.frame_gen_multiplier > 0 ? std::format(" ({}x)", st.frame_gen_multiplier) : "", st.output_fps)
+                         : (cfg.frame_gen != nitid::FrameGen::Off ? "Not running: " + st.frame_gen_note : "");
+    std::string live = st.live ? std::format("{} | {:.0f} ms from capture to screen", st.capture_status, st.live_latency_ms) : "";
+    std::string sound = st.audio_active ? std::format("In sync within {:+.1f} ms (speaker delay {:.0f} ms)", st.av_sync_ms, st.audio_latency_ms) : "";
+    std::string record = st.recording ? std::format("{:.0f} s, {} frames: {}", st.record_s, st.record_frames, st.record_path) : "";
+    std::string camera = st.camera_active ? std::format("{}: {} frames sent", st.camera_device, st.camera_frames) : st.camera_note;
+
+    QStringList stat_lines;
+    if (s->has_source) {
+        stat_lines << q(s->source_name)
+                   << q(std::format("{} {}x{} @ {:.3f} fps, {}", s->codec, s->src_w, s->src_h, s->src_fps, s->decoder)) << ""
+                   << q(std::format("Work size   {}x{}   window {}x{}", st.work_width, st.work_height, st.output_width, st.output_height))
+                   << q(std::format("Upscaler    {}", st.upscaler_active ? nitid::upscaling_name(cfg) : "off"))
+                   << q(std::format("Frame gen   {}", st.frame_gen_active ? "on" : "off"))
+                   << q(std::format("Display     {:.1f} fps of {:.0f} Hz, {} missed refreshes", st.output_fps, st.display_hz, st.missed_refreshes))
+                   << q(std::format("Frames      {} shown, {} generated, {} skipped, {} scene cuts", st.output_frames, st.generated_frames,
+                                    st.skipped_frames, st.scene_cuts))
+                   << ""
+                   << q(std::format("Decode + colour (per video frame)       {:6.2f} ms", st.avg.decode_ms))
+                   << q(std::format("Upload                                  {:6.2f} ms", st.avg.upload_ms))
+                   << q(std::format("Upscale                                 {:6.2f} ms", st.avg.upscale_ms))
+                   << q(std::format("Frame generation (per generated frame)  {:6.2f} ms", st.avg.frame_gen_ms))
+                   << q(std::format("Copy to window                          {:6.2f} ms", st.avg.output_ms))
+                   << q(std::format("Present to screen (estimate)            {:6.2f} ms", st.display_latency_ms)) << "";
+        if (st.audio_active)
+            stat_lines << q(std::format("Sound       A/V {:+.1f} ms (max {:.1f}), speed {:.4f}, {} resyncs, speaker delay {:.0f} ms", st.av_sync_ms,
+                                        st.av_sync_max_ms, st.audio_speed, st.audio_resyncs, st.audio_latency_ms));
+        else
+            stat_lines << q("Sound       " + s->audio);
+    }
+
+    state_ = {{"hasSource", s->has_source},
+              {"live", s->live},
+              {"ended", s->ended},
+              {"paused", s->paused},
+              {"playing", s->has_source && !s->paused && !s->ended},
+              {"position", s->position},
+              {"duration", s->duration},
+              {"hasAudio", s->has_audio},
+              {"audio", q(s->audio)},
+              {"sourceName", q(s->source_name)},
+              {"error", q(s->error)},
+              {"volume", s->volume},
+              {"muted", s->muted},
+              {"audioDelayMs", s->audio_delay * 1000},
+              {"compareSplit", s->split},
+              {"recording", st.recording},
+              {"recordS", st.record_s},
+              {"recordPath", q(st.record_path)},
+              {"cameraActive", st.camera_active},
+              {"captureStatus", q(st.capture_status)},
+              {"captureFailed", st.capture_failed},
+              {"captureFps", st.capture_fps},
+              {"liveLatencyMs", st.live_latency_ms},
+              {"displayHz", st.display_hz},
+              {"videoX", st.video_x},
+              {"videoY", st.video_y},
+              {"videoW", st.video_w},
+              {"videoH", st.video_h},
+              {"upscalerText", q(ups)},
+              {"cleanupText", q(cleanup)},
+              {"enhanceText", q(enhance)},
+              {"adjustText", q(adjust)},
+              {"frameGenText", q(fg)},
+              {"liveText", q(live)},
+              {"soundText", q(sound)},
+              {"recordText", q(record)},
+              {"cameraText", q(camera)},
+              {"statsLines", stat_lines}};
+
+    const nitid::Adjust& ad = cfg.adjust;
+    settings_ = {{"upscaler", int(cfg.upscaler)},
+                 {"vsrQuality", int(cfg.super_res_quality)},
+                 {"dlssPreset", int(cfg.dlss_preset)},
+                 {"sharpness", cfg.sharpness},
+                 {"cleanup", int(cfg.cleanup)},
+                 {"cleanupStrength", int(cfg.cleanup_strength)},
+                 {"enhance", int(cfg.enhance)},
+                 {"placement", int(cfg.dlss5_placement)},
+                 {"frameGen", int(cfg.frame_gen)},
+                 {"fgQuality", int(cfg.frame_gen_quality)},
+                 {"dlssFgMode", int(cfg.dlss_frame_gen_mode)},
+                 {"multiplier", cfg.frame_gen_multiplier},
+                 {"sceneCuts", cfg.scene_cut_detection},
+                 {"compare", cfg.compare},
+                 {"liveMode", int(cfg.live_mode)},
+                 {"aa", int(ad.anti_alias)},
+                 {"sharpen", ad.sharpen},
+                 {"brightness", ad.brightness},
+                 {"contrast", ad.contrast},
+                 {"saturation", ad.saturation},
+                 {"gamma", ad.gamma},
+                 {"temperature", ad.temperature},
+                 {"lut", q(ad.lut)},
+                 {"lutStrength", ad.lut_strength},
+                 {"adjustDefault", ad == nitid::Adjust{}},
+                 {"layerCount", std::clamp(cfg.dlss5_layer_count, 1, nitid::kMaxDlss5Layers)}};
+    layers_.clear();
+    for (int i = 0; i < std::clamp(cfg.dlss5_layer_count, 1, nitid::kMaxDlss5Layers); ++i) {
+        const nitid::Dlss5Layer& l = cfg.dlss5_layers[size_t(i)];
+        layers_.append(QVariantMap{{"enabled", l.enabled},
+                                   {"style", int(l.style)},
+                                   {"intensity", l.intensity},
+                                   {"tone", l.local_tone},
+                                   {"structure", l.local_structure},
+                                   {"skin", l.skin},
+                                   {"strength", l.strength},
+                                   {"light", l.light},
+                                   {"colour", l.colour}});
+    }
+    emit stateChanged();
+}
+
+void Bridge::app_action(Action a)
+{
+    switch (a) {
+        case Action::Quit:
+            if (!quitting_.exchange(true)) QGuiApplication::quit();
+            return;
+        case Action::OpenFile: emit openFileRequested(); return;
+        case Action::ToggleUi:
+            ui_visible_ = !ui_visible_;
+            ui_visible_atomic_ = ui_visible_;
+            break;
+        case Action::ToggleStatsPanel: show_stats_ = !show_stats_; break;
+        case Action::ToggleSettingsPanel: show_settings_ = !show_settings_; break;
+        case Action::ShowHelp: show_help_ = !show_help_; break;
+        case Action::ToggleFullscreen:
+            fullscreen_ = !fullscreen_;
+            if (view_) fullscreen_ ? view_->showFullScreen() : view_->showNormal();
+            break;
+        default: return;
+    }
+    emit uiChanged();
+}
+
+void Bridge::fit_window(const nitid::SourceInfo& src)
+{
+    if (!view_ || shaped_ || fullscreen_ || (opts_.width > 0 && opts_.height > 0)) {
+        shaped_ = true;
+        return;
+    }
+    // The window to the video's aspect ratio within 80% of the screen (first video only), as nitid does.
+    const QRect usable = view_->screen() ? view_->screen()->availableGeometry() : QRect(0, 0, 1280, 720);
+    const double s = std::min(usable.width() * 0.8 / src.width, usable.height() * 0.8 / src.height);
+    view_->resize(int(src.width * s), int(src.height * s));
+    shaped_ = true;
+}
+
+// --- QML calls -------------------------------------------------------------------------------------------------------
+
+void Bridge::act(const QString& name)
+{
+    const std::string n = name.toStdString();
+    for (const auto& info : nitid_app::actions())
+        if (info.name == n) {
+            if (is_app_action(info.action)) app_action(info.action);
+            else post([a = info.action](Player& p) { p.dispatch(a); });
+            return;
+        }
+    std::println(stderr, "nitid-qt: no action {}", n);
+}
+
+bool Bridge::key(int qt_key, bool auto_repeat)
+{
+    auto a = keys_.action_for(sdl_key(qt_key));
+    if (!a) return false;
+    if (auto_repeat && !repeats(*a)) return true;
+    if (is_app_action(*a)) app_action(*a);
+    else post([a = *a](Player& p) { p.dispatch(a); });
+    return true;
+}
+
+void Bridge::seek(double s)
+{
+    post([s](Player& p) {
+        if (p.has_source()) p.engine().seek(s);
+    });
+}
+
+void Bridge::setVolume(double g)
+{
+    post([g](Player& p) { p.engine().set_volume(float(std::clamp(g, 0.0, 2.0))); });
+}
+
+void Bridge::setMuted(bool m)
+{
+    post([m](Player& p) { p.engine().set_muted(m); });
+}
+
+void Bridge::setAudioDelayMs(double ms)
+{
+    post([ms](Player& p) { p.engine().set_audio_delay(ms / 1000); });
+}
+
+void Bridge::setCompareSplit(double v)
+{
+    post([v](Player& p) { p.engine().set_compare_split(float(std::clamp(v, 0.0, 1.0))); });
+}
+
+void Bridge::openFile(const QUrl& file)
+{
+    const std::string path = (file.isLocalFile() ? file.toLocalFile() : file.toString()).toStdString();
+    if (!path.empty()) post([path](Player& p) { p.open_file(path); });
+}
+
+void Bridge::setLut(const QUrl& file)
+{
+    const std::string path = file.isEmpty() ? std::string() : (file.isLocalFile() ? file.toLocalFile() : file.toString()).toStdString();
+    post([path](Player& p) { p.set_lut(path); });
+}
+
+void Bridge::edit_settings(std::function<void(nitid::Settings&)> f)
+{
+    post([f = std::move(f)](Player& p) {
+        f(p.settings());
+        p.apply_settings();
+    });
+}
+
+void Bridge::setSetting(const QString& key, const QVariant& value)
+{
+    using namespace nitid;
+    const std::string k = key.toStdString();
+    const int i = value.toInt();
+    const float f = value.toFloat();
+    const bool b = value.toBool();
+    edit_settings([k, i, f, b](Settings& s) {
+        if (k == "upscaler") s.upscaler = Upscaler(i);
+        else if (k == "vsrQuality") s.super_res_quality = SuperResQuality(i);
+        else if (k == "dlssPreset") s.dlss_preset = DlssPreset(i);
+        else if (k == "sharpness") s.sharpness = f;
+        else if (k == "cleanup") s.cleanup = Cleanup(i);
+        else if (k == "cleanupStrength") s.cleanup_strength = SuperResQuality(i);
+        else if (k == "enhance") s.enhance = Enhance(i);
+        else if (k == "placement") s.dlss5_placement = Dlss5Placement(i);
+        else if (k == "frameGen") s.frame_gen = FrameGen(i);
+        else if (k == "fgQuality") s.frame_gen_quality = FrameGenQuality(i);
+        else if (k == "dlssFgMode") s.dlss_frame_gen_mode = DlssFrameGenMode(i);
+        else if (k == "multiplier") s.frame_gen_multiplier = i;
+        else if (k == "sceneCuts") s.scene_cut_detection = b;
+        else if (k == "compare") s.compare = b;
+        else if (k == "liveMode") s.live_mode = LiveMode(i);
+        else if (k == "aa") s.adjust.anti_alias = AntiAlias(i);
+        else if (k == "sharpen") s.adjust.sharpen = f;
+        else if (k == "brightness") s.adjust.brightness = f;
+        else if (k == "contrast") s.adjust.contrast = f;
+        else if (k == "saturation") s.adjust.saturation = f;
+        else if (k == "gamma") s.adjust.gamma = f;
+        else if (k == "temperature") s.adjust.temperature = f;
+        else if (k == "lutStrength") s.adjust.lut_strength = f;
+        else std::println(stderr, "nitid-qt: unknown setting {}", k);
+    });
+}
+
+void Bridge::setLayer(int index, const QString& key, const QVariant& value)
+{
+    using namespace nitid;
+    if (index < 0 || index >= kMaxDlss5Layers) return;
+    const std::string k = key.toStdString();
+    const float f = value.toFloat();
+    const int i = value.toInt();
+    const bool b = value.toBool();
+    edit_settings([index, k, f, i, b](Settings& s) {
+        Dlss5Layer& l = s.dlss5_layers[size_t(index)];
+        if (k == "enabled") l.enabled = b;
+        else if (k == "style") l.style = Dlss5Style(i);
+        else if (k == "intensity") l.intensity = f;
+        else if (k == "tone") l.local_tone = f;
+        else if (k == "structure") l.local_structure = f;
+        else if (k == "skin") l.skin = f;
+        else if (k == "skinFollows") l.skin = b ? -1.0f : std::max(0.0f, l.local_structure);
+        else if (k == "strength") l.strength = f;
+        else if (k == "light") l.light = f;
+        else if (k == "colour") l.colour = f;
+    });
+}
+
+void Bridge::addLayer()
+{
+    edit_settings([](nitid::Settings& s) {
+        int& n = s.dlss5_layer_count;
+        n = std::clamp(n, 1, nitid::kMaxDlss5Layers);
+        if (n < nitid::kMaxDlss5Layers) s.dlss5_layers[size_t(n++)] = nitid::Dlss5Layer{};
+    });
+}
+
+void Bridge::copyLayer(int index)
+{
+    edit_settings([index](nitid::Settings& s) {
+        int& n = s.dlss5_layer_count;
+        n = std::clamp(n, 1, nitid::kMaxDlss5Layers);
+        if (n < nitid::kMaxDlss5Layers && index >= 0 && index < n) s.dlss5_layers[size_t(n++)] = s.dlss5_layers[size_t(index)];
+    });
+}
+
+void Bridge::removeLayer(int index)
+{
+    edit_settings([index](nitid::Settings& s) {
+        int& n = s.dlss5_layer_count;
+        n = std::clamp(n, 1, nitid::kMaxDlss5Layers);
+        if (n <= 1 || index < 0 || index >= n) return;
+        for (int i = index; i + 1 < nitid::kMaxDlss5Layers; ++i) s.dlss5_layers[size_t(i)] = s.dlss5_layers[size_t(i + 1)];
+        s.dlss5_layers[nitid::kMaxDlss5Layers - 1] = nitid::Dlss5Layer{};
+        --n;
+    });
+}
+
+void Bridge::resetLayer(int index)
+{
+    edit_settings([index](nitid::Settings& s) {
+        if (index >= 0 && index < nitid::kMaxDlss5Layers) s.dlss5_layers[size_t(index)] = nitid::Dlss5Layer{};
+    });
+}
+
+void Bridge::resetPicture()
+{
+    edit_settings([](nitid::Settings& s) { s.adjust = nitid::Adjust{}; });
+}
+
+void Bridge::defaults()
+{
+    edit_settings([](nitid::Settings& s) {
+        const bool compare = s.compare;
+        s = nitid::Settings{};
+        s.compare = compare;
+    });
+    emit presetMessage("default settings");
+}
+
+void Bridge::refreshPresets()
+{
+    QStringList l;
+    for (const auto& n : nitid::list_presets()) l << q(n);
+    if (l != presets_) {
+        presets_ = l;
+        emit presetsChanged();
+    }
+}
+
+void Bridge::loadPreset(const QString& name)
+{
+    post([this, n = name.toStdString()](Player& p) {
+        nitid::Settings t;
+        std::string err;
+        if (nitid::load_preset(n, t, &err)) {
+            t.compare = p.settings().compare;  // a view, not part of presets
+            p.settings() = t;
+            p.apply_settings();
+            on_gui([this, n] { emit presetMessage(q("loaded \"" + n + "\"")); });
+        } else {
+            on_gui([this, err] { emit presetMessage(q(err)); });
+        }
+    });
+}
+
+void Bridge::savePreset(const QString& name)
+{
+    post([this, n = name.toStdString()](Player& p) {
+        std::string err;
+        const bool ok = nitid::save_preset(n, p.settings(), &err);
+        on_gui([this, ok, n, err] {
+            refreshPresets();
+            emit presetMessage(q(ok ? "saved \"" + n + "\"" : err));
+        });
+    });
+}
+
+void Bridge::deletePreset(const QString& name)
+{
+    std::string err;
+    const std::string n = name.toStdString();
+    const bool ok = nitid::delete_preset(n, &err);
+    refreshPresets();
+    emit presetMessage(q(ok ? "deleted \"" + n + "\"" : err));
+}
+
+bool Bridge::validPresetName(const QString& name) const { return nitid::valid_preset_name(name.toStdString()); }
+
+QString Bridge::clockText(double s) const
+{
+    if (s < 0 || !std::isfinite(s)) s = 0;
+    const int t = int(s);
+    if (t >= 3600) return q(std::format("{}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60));
+    return q(std::format("{}:{:02}", t / 60, t % 60));
+}
+
+QVariantList Bridge::key_list() const
+{
+    QVariantList l;
+    for (const auto& a : nitid_app::actions())
+        if (auto k = keys_.keys_text(a.action); !k.empty())
+            l.append(QVariantMap{{"keys", q(k)}, {"help", QString::fromUtf8(a.help.data(), qsizetype(a.help.size()))}});
+    return l;
+}
+
+QString Bridge::keys_path() const { return q(nitid_app::KeyMap::default_path()); }
+QString Bridge::preset_dir() const { return q(nitid::preset_dir()); }
+
+void Bridge::set_show_settings(bool v)
+{
+    if (v != show_settings_) show_settings_ = v, emit uiChanged();
+}
+void Bridge::set_show_stats(bool v)
+{
+    if (v != show_stats_) show_stats_ = v, emit uiChanged();
+}
+void Bridge::set_show_help(bool v)
+{
+    if (v != show_help_) show_help_ = v, emit uiChanged();
+}
+
+} // namespace nitid_qt

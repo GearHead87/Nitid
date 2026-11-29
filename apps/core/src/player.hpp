@@ -33,6 +33,9 @@ public:
         std::function<void()> title_changed;
         // A file opened (the app may fit its window to the video).
         std::function<void(const nitid::SourceInfo&)> file_opened;
+        // Test hook --capture-at: the app saves the window image to this path itself (returns true), e.g. when its
+        // toolkit draws the controls; otherwise (unset or false) the engine saves the window picture.
+        std::function<bool(const std::string&)> capture_window;
     };
 
     Player(AppOptions options, Hooks hooks);

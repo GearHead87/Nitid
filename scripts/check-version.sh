@@ -11,7 +11,7 @@ version=${BASH_REMATCH[1]}
 cd "$(dirname "$0")/.."
 
 fail=0
-for f in CMakeLists.txt libnitid/CMakeLists.txt apps/nitid/CMakeLists.txt apps/nitid-cli/CMakeLists.txt; do
+for f in CMakeLists.txt libnitid/CMakeLists.txt apps/nitid/CMakeLists.txt apps/nitid-cli/CMakeLists.txt apps/nitid-qt/CMakeLists.txt; do
   v=$(sed -nE 's/^project\([A-Za-z_-]+ VERSION ([0-9.]+).*/\1/p' "$f")
   [ "$v" = "$version" ] || { echo "$f has version '$v', tag $tag needs $version" >&2; fail=1; }
 done
