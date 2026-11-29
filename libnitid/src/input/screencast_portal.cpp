@@ -143,6 +143,12 @@ void ScreenCastPortal::save_token(const std::string& token)
     std::ofstream(p) << token;
 }
 
+void ScreenCastPortal::forget_token()
+{
+    std::error_code ec;
+    if (auto p = token_path(); !p.empty()) fs::remove(p, ec);
+}
+
 bool ScreenCastPortal::start(const Options& opt, std::string& restore_token, int& fd, uint32_t& node, std::string& error,
                              const std::atomic<bool>& stop, const std::function<void(std::string)>& status)
 {
@@ -210,6 +216,14 @@ bool ScreenCastPortal::start(const Options& opt, std::string& restore_token, int
             }
         }
         error = stop ? "cancelled" : std::string("screen capture portal: no answer to ") + method;
+        // Withdraws the request, so the desktop's dialog doesn't stay open after we stopped waiting.
+        if (DBusMessage* c = d->message_new_method_call(kService, path.c_str(), "org.freedesktop.portal.Request", "Close")) {
+            DBusError e2;
+            d->error_init(&e2);
+            if (DBusMessage* r = d->connection_send_with_reply_and_block(conn_, c, 1000, &e2)) d->message_unref(r);
+            d->error_free(&e2);
+            d->message_unref(c);
+        }
         return false;
     };
 

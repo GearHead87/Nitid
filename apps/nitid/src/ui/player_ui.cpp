@@ -122,9 +122,13 @@ void PlayerUi::control_bar(nitid::Engine& e, const nitid::SourceInfo& src, bool 
         ImGui::SameLine();
         ImGui::TextUnformatted(std::format("{}  |  {:.0f} fps in, {:.0f} ms to screen", st.capture_status, st.capture_fps,
                                            st.live_latency_ms).c_str());
-        ImGui::SameLine(ImGui::GetContentRegionMax().x - (ImGui::CalcTextSize("Settings").x + ImGui::CalcTextSize("Stats").x +
-                                                          ImGui::CalcTextSize("?").x + ImGui::CalcTextSize("Fullscreen").x +
-                                                          style.FramePadding.x * 8 + style.ItemSpacing.x * 3));
+        ImGui::SameLine(ImGui::GetContentRegionMax().x - (ImGui::CalcTextSize("Change...").x + ImGui::CalcTextSize("Settings").x +
+                                                          ImGui::CalcTextSize("Stats").x + ImGui::CalcTextSize("?").x +
+                                                          ImGui::CalcTextSize("Fullscreen").x + style.FramePadding.x * 10 +
+                                                          style.ItemSpacing.x * 4));
+        if (ImGui::Button("Change...")) a.capture_screen = true;
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Capture another screen or window (W): the desktop's dialog asks again");
+        ImGui::SameLine();
         if (ImGui::Button("Settings")) state_.show_settings = !state_.show_settings;
         ImGui::SameLine();
         if (ImGui::Button("Stats")) state_.show_stats = !state_.show_stats;

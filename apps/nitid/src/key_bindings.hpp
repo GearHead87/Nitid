@@ -48,6 +48,7 @@ enum class Action {
     ToggleStatsPanel,
     ToggleSettingsPanel,
     OpenFile,
+    CaptureScreen,
 };
 
 struct KeyBinding {

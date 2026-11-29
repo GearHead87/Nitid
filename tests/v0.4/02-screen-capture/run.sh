@@ -2,7 +2,7 @@
 # 0.4 step 2: real screen capture through the desktop portal (KDE), DMA-BUF from the compositor.
 # PRIVACY: this captures the desktop. It only records numbers (status, rates, latency); it never saves or shows a
 # captured image (no --capture-at), and its output contains no picture data.
-# Permission: uses Nitid's remembered choice ($XDG_STATE_HOME/nitid/screencast-token). If there is none it copies
+# Permission: with --remember-capture (0.7+: without it the desktop asks every time), uses Nitid's remembered choice ($XDG_STATE_HOME/nitid/screencast-token). If there is none it copies
 # spike S6's token (same unsandboxed host app, so the desktop accepts it); if neither exists, the desktop shows its
 # dialog on the first run and a person must choose a screen.
 set -euo pipefail
@@ -18,7 +18,7 @@ echo
 echo "| Mode | Portal | Format | Frames in (fps) | Capture -> screen | Copy + convert per frame | Display fps | Missed | Generated |"
 echo "|---|---|---|---|---|---|---|---|---|"
 for mode in low-latency smooth low-latency smooth; do
-  out=$(XDG_STATE_HOME="$state" timeout 60 "$nitid" --capture-screen --live-mode $mode --quit-after 10 --width 1280 --height 720 2>&1 || true)
+  out=$(XDG_STATE_HOME="$state" timeout 60 "$nitid" --capture-screen --remember-capture --live-mode $mode --quit-after 10 --width 1280 --height 720 2>&1 || true)
   echo "| $mode | $(grep -q 'remembered your choice' <<<"$out" && echo "no dialog" || echo dialog) | $(grep -oP 'capture: \K\S+ \S+, \S+(?= modifier| memory)' <<<"$out" | head -1) | $(grep -oP 'Live:.*\| \K[0-9.]+(?= fps arriving)' <<<"$out") | $(grep -oP 'capture -> screen \K[0-9.]+ ms' <<<"$out") | $(grep -oP 'decode\+copy \K[0-9.]+ ms' <<<"$out") | $(grep -oP 'Display:\s+\K[0-9.]+(?= fps)' <<<"$out") | $(grep -oP '[0-9]+(?= missed refreshes)' <<<"$out") | $(grep -oP '\(\K[0-9]+(?= generated\))' <<<"$out") |"
 done
 echo

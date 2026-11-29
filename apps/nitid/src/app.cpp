@@ -99,7 +99,9 @@ bool App::open(const std::string& path)
 void App::open_live(const std::string& target)
 {
     try {
-        source_ = target.empty() ? engine_->open_screen_capture() : engine_->open_pipewire(target);
+        nitid::ScreenCaptureOptions sc;
+        sc.remember = opts_.remember_capture;
+        source_ = target.empty() ? engine_->open_screen_capture(sc) : engine_->open_pipewire(target);
     } catch (const nitid::Error& e) {
         error_ = e.what();
         has_source_ = false;
@@ -327,6 +329,7 @@ void App::handle(Action a)
     switch (a) {
         case Action::Quit: running_ = false; return;
         case Action::OpenFile: show_open_dialog(); return;
+        case Action::CaptureScreen: open_live(""); return;
         case Action::ToggleUi: ui_.state().visible = !ui_.state().visible; return;
         case Action::ToggleStatsPanel: ui_.state().show_stats = !ui_.state().show_stats; return;
         case Action::ToggleSettingsPanel: ui_.state().show_settings = !ui_.state().show_settings; return;

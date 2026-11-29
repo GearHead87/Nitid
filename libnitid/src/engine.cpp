@@ -286,6 +286,7 @@ SourceInfo Engine::open_screen_capture(const ScreenCaptureOptions& options)
         auto portal = std::make_shared<input::ScreenCastPortal>();
         input::ScreenCastPortal::Options o{options.monitors, options.windows, options.cursor, options.remember};
         std::string token = options.remember ? input::ScreenCastPortal::load_token() : std::string();
+        if (!options.remember) input::ScreenCastPortal::forget_token();  // a token from an older Nitid would skip the dialog
         status("asking the desktop for permission");
         if (!portal->start(o, token, t.fd, t.node, error, stop, status)) return false;
         if (options.remember && !token.empty()) input::ScreenCastPortal::save_token(token);

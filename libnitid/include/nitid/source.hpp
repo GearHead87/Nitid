@@ -33,8 +33,9 @@ struct ScreenCaptureOptions {
     bool monitors = true;   // offer whole screens
     bool windows = true;    // offer single windows
     bool cursor = true;     // include the mouse pointer
-    bool remember = true;   // the desktop remembers the choice: no dialog next time (restore token, kept in
-                            // $XDG_STATE_HOME/nitid/screencast-token)
+    bool remember = false;  // true: the desktop remembers the choice, so there is no dialog next time (restore token,
+                            // kept in $XDG_STATE_HOME/nitid/screencast-token). Off by default (0.7+): the dialog
+                            // always asks, so another screen or window can be picked; an old token is deleted.
 };
 
 } // namespace nitid

@@ -23,6 +23,7 @@ struct AppOptions {
     std::string file;            // empty: start with the "open a file" screen
     std::string pipewire;        // live input from a PipeWire node (id, name or serial) instead of a file
     bool capture_screen = false; // live input: screen capture through the desktop portal
+    bool remember_capture = false; // let the desktop remember the screen/window choice (default: ask every time)
     nitid::Settings settings;
     nitid::OpenOptions open;
     bool fullscreen = false;

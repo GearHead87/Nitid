@@ -60,6 +60,8 @@ int main(int argc, char** argv)
     cli.add_option("--width", o.width, "Window width in pixels (with --height)");
     cli.add_option("--height", o.height, "Window height in pixels (with --width)");
     cli.add_flag("--capture-screen", o.capture_screen, "Capture the screen (the desktop asks which screen or window) instead of a file");
+    cli.add_flag("--remember-capture", o.remember_capture,
+                 "Screen capture: let the desktop remember the choice and skip its dialog next time (default: it asks every time)");
     cli.add_option("--pipewire", o.pipewire, "Live input from a PipeWire video node (id, name or serial) instead of a file");
     std::string live_mode = "low-latency";
     cli.add_option("--live-mode", live_mode, "Live input: low-latency (newest frame) or smooth (frame generation, ~1 frame later)")

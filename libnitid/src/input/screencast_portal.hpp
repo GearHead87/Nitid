@@ -23,7 +23,7 @@ public:
         bool monitors = true;   // offer whole screens
         bool windows = true;    // offer single windows
         bool cursor = true;     // draw the mouse pointer into the frames
-        bool remember = true;   // ask the desktop to remember the choice (restore token)
+        bool remember = false;  // ask the desktop to remember the choice (restore token)
     };
     ScreenCastPortal();
     ~ScreenCastPortal();
@@ -39,6 +39,7 @@ public:
     static std::string token_path();
     static std::string load_token();
     static void save_token(const std::string& token);
+    static void forget_token();
 
 private:
     DBusConnection* conn_ = nullptr;

@@ -42,6 +42,7 @@ constexpr std::array kBindings = {
     KeyBinding{SDLK_R, Action::ResetStats, "R", "reset stats"},
     KeyBinding{SDLK_S, Action::PrintStats, "S", "print stats to the terminal"},
     KeyBinding{SDLK_O, Action::OpenFile, "O", "open a file"},
+    KeyBinding{SDLK_W, Action::CaptureScreen, "W", "capture a screen or window (the desktop asks which, every time)"},
     KeyBinding{SDLK_P, Action::ToggleSettingsPanel, "P", "settings panel"},
     KeyBinding{SDLK_I, Action::ToggleStatsPanel, "I", "stats panel"},
     KeyBinding{SDLK_TAB, Action::ToggleUi, "Tab", "hide / show all on-screen controls"},
