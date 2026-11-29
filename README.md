@@ -6,14 +6,16 @@ From the Latin *nitidus*, "shining, gleaming, polished", from *nitere*, "to shin
 
 AI upscaling and AI frame generation for video and screen capture on Linux, with NVIDIA RTX GPUs (NVIDIA VFX
 Video Super Resolution and Video Frame Generation, and NVIDIA DLSS upscaling and frame generation up to 6x),
-paced to your display's refresh rate.
+paced to your display's refresh rate. Optional: DLSS 5 neural rendering through Proton.
 
 ## Install (Linux x86_64)
 
 1. Download `nitid-X.Y.Z-linux-x86_64.tar.gz` from [Releases](https://github.com/GearHead87/Nitid/releases)
    and extract it anywhere.
 2. Install NVIDIA's VFX runtime once (about 450 MB, NVIDIA's license): `bin/nitid-setup-vfx`.
-   Optional, for DLSS: `bin/nitid-setup-dlss` (67 MB, NVIDIA's license)
+   Optional, for DLSS: `bin/nitid-setup-dlss` (67 MB, NVIDIA's license).
+   Optional, for DLSS 5: `bin/nitid-setup-dlss5 /path/to/nvngx_dlssnr.dll` (a copy you supply; needs Proton in
+   Steam), then `bin/nitid --enhance dlss5 video.mp4` or the `E` key.
 3. `bin/nitid-cli info` shows what Nitid sees; `bin/nitid video.mp4` plays a video; `bin/nitid --capture-screen`
    enhances a screen or window.
 

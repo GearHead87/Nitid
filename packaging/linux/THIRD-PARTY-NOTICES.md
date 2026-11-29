@@ -28,3 +28,8 @@ of a compatible FFmpeg version.
 upscaling and DLSS frame generation load NVIDIA's DLSS runtime libraries, NVIDIA software under the NVIDIA RTX SDKs
 license. The `nitid-setup-dlss` script downloads them from NVIDIA's DLSS SDK repository on GitHub after you accept
 that license. Nitid is not sponsored or endorsed by NVIDIA.
+
+**Not included: DLSS 5** (`nvngx_dlssnr.dll`, NVIDIA DLSS Neural Rendering). NVIDIA has not released it publicly.
+Nitid neither ships nor downloads it; `nitid-setup-dlss5` installs a copy you supply, and you are responsible for
+having the right to use it. Nitid's DLSS 5 helper (`lib/nitid/dlss5`) is Nitid's own code and runs it under
+**Proton** from your Steam installation, which is not part of Nitid either.

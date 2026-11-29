@@ -40,8 +40,10 @@ nitid-X.Y.Z-linux-x86_64/
   bin/nitid, bin/nitid-cli      programs (RPATH $ORIGIN/../lib)
   bin/nitid-setup-vfx           installs NVIDIA's VFX runtime for this user
   bin/nitid-setup-dlss          installs NVIDIA's DLSS runtime for this user
+  bin/nitid-setup-dlss5         installs a user-supplied nvngx_dlssnr.dll (DLSS 5)
   lib/libnitid.so.0             engine
   lib/libnitid-dlss.so          DLSS module (NVIDIA's DLSS SDK code; loaded at run time)
+  lib/nitid/dlss5/              DLSS 5 helper: nitid-dlss5-helper.exe + nvngx.dll (Windows, MinGW; runs under Proton)
   lib/libav*.so, libsw*.so      FFmpeg 9.1, LGPL, NVDEC on, decoding only (packaging/linux/build-deps.sh)
   lib/libSDL3.so.0              SDL 3
   README.txt
@@ -63,6 +65,9 @@ nitid-X.Y.Z-linux-x86_64/
   (`libnvsdk_ngx.a`), which the NVIDIA RTX SDKs license allows inside an application (license in
   `share/doc/nitid/licenses/DLSS-SDK`). It is a separate file because that license must not be combined with an
   open-source license.
+- **Not shipped: DLSS 5** (`nvngx_dlssnr.dll`). NVIDIA has not released it publicly; Nitid neither ships nor
+  downloads it. `nitid-setup-dlss5 <file>` installs a copy the user supplies into `~/.local/share/nitid/dlss5`. The
+  helper that runs it is Nitid's own code (no NVIDIA SDK headers), built with MinGW in the release image.
 - **Build:** CUDA 12.9 `nvcc` for the PTX kernel (only nvcc and the driver API headers + link stub are
   installed), GCC 14, the NVIDIA VFX SDK C headers from a pinned Maxine-VFX-SDK commit.
 

@@ -1,4 +1,4 @@
-# Nitid architecture (0.5)
+# Nitid architecture (0.6)
 
 How the code is organised, how a frame moves through it, and where each planned feature plugs in.
 For the overall plan see [PLAN.md](../PLAN.md); for build steps see [building.md](building.md).
@@ -9,6 +9,7 @@ For the overall plan see [PLAN.md](../PLAN.md); for build steps see [building.md
 |---|---|---|
 | `libnitid/` | The engine: `libnitid.so` + CMake package `libnitid` (target `nitid::nitid`) | Vulkan, CUDA driver API, FFmpeg, VFX SDK headers (runtime loaded at run time) |
 | `libnitid/dlss-module/` | `libnitid-dlss.so`: all DLSS SDK (NGX) code, loaded by libnitid at run time through the C table `src/dlss/plugin_api.h` | DLSS SDK headers + `libnvsdk_ngx.a` (NVIDIA's license, kept out of libnitid) |
+| `libnitid/dlss5-helper/` | `nitid-dlss5-helper.exe` + `nvngx.dll`: a Windows program (MinGW) that runs NVIDIA's DLSS Neural Rendering DLL under Proton; talks to libnitid through a shared `/dev/shm` file (`protocol.h`) | Vulkan headers only; at run time Proton and a user-supplied `nvngx_dlssnr.dll` |
 | `apps/nitid/` | GUI player (`nitid`) | libnitid, SDL3, CLI11, Dear ImGui (downloaded at configure time) |
 | `apps/nitid-cli/` | Headless tool (`nitid-cli`) | libnitid, CLI11 |
 
@@ -51,8 +52,11 @@ vfx/                  VFX runtime loader (dlopen), SuperRes (VSR), FrameGen (VFG
 dlss/                 Runtime (finds + loads libnitid-dlss.so and NVIDIA's DLSS runtime, starts NGX on the device),
                       SuperRes (DLSS SR: CUDA buffer -> shared buffer -> Vulkan image -> DLSS -> back), FrameGen
                       (DLSS-G: all frames of a pair in one submission, kept until the pair changes)
-pipeline/             Pipeline (upload -> [optical flow] -> VSR / DLSS / FSR / NIS or VFX clean-up -> two-frame ring
-                      -> VFX or DLSS frame gen; keeps the
+dlss5/                Setup (finds the helper, nvngx_dlssnr.dll and Steam's Protons), Client (starts the helper under
+                      Proton on a background thread, sends one frame at a time through the shared file), Host (the
+                      engine's helper, shared by pipelines, restarted only when frames outgrow it)
+pipeline/             Pipeline (upload -> [optical flow] -> VSR / DLSS / FSR / NIS or VFX clean-up -> [DLSS 5, before
+                      or after upscaling] -> two-frame ring -> VFX or DLSS frame gen; keeps the
                       original next to each frame in compare mode), RenderAhead (window output: the pipeline on its
                       own thread, frames prepared ahead of the display, frame-gen pacing), frame_layout (size maths),
                       frame_clock (display clock, frame/phase selection)
@@ -90,6 +94,10 @@ FFmpeg/NVDEC ─► NV12 (CUDA) ─►     Pipeline::produce(next grid position)
   submission on the pipeline thread's own Vulkan queue, and copy back (tests/v0.5/02). Motion vectors come from
   the optical flow queue at the source size (current -> previous, pixels). DLSS-G makes whole steps, so the
   render-ahead grid is 1/m with m the largest step not above the refresh rate (tests/v0.5/04).
+- **DLSS 5** (0.6): `Pipeline::enhance` sends each real frame (CUDA) to the helper and back, in place: CUDA copies
+  it into the shared file's pages (registered for DMA), the helper's GPU reads them directly, runs DLSS NR and
+  writes the result back (tests/v0.6/01). It runs on the upscaled frame, or before upscaling when the frame would be
+  larger than 1440p or the input is live (tests/v0.6/02, 03). Until the helper is ready, frames pass unchanged.
 - **Live input** (screen capture, `open_pipewire`): no render-ahead (a frame can't be prepared before it
   arrives). Each refresh `Pipeline::produce_live` takes the newest captured frame and either shows it (low
   latency) or generates the moment one frame interval ago between the last two (smooth) (tests/v0.4).
@@ -124,6 +132,11 @@ FFmpeg/NVDEC ─► NV12 (CUDA) ─►     Pipeline::produce(next grid position)
     with them (tests/v0.5/02, 03). Measure each preset; NVIDIA's defaults are tuned for games.
 14. **Pair frames by number with one time base** in quality scripts (`settb=AVTB,setpts=N*40000`), and average
     per-frame PSNR for generated frames (held frames at cuts dominate an MSE average) (tests/v0.5/02, 04).
+15. **DLSS 5 runs in a separate Windows process under Proton** (`dlss5-helper/`): NVIDIA ships it only as a Windows
+    DLL. The DLL accepts calls only from a module named `nvngx.dll`, found from the return address, so the helper's
+    caller module has that name and is built without tail calls (spike S11). Frames go through a `/dev/shm` file
+    that both GPUs map (host-pointer import in the helper, CUDA DMA in Nitid); Wine gives no fd for shared GPU memory
+    (S12). The helper's settings are read when the effect is created: changing style or intensity re-creates it.
 
 ## Where planned features go
 
@@ -138,7 +151,7 @@ FFmpeg/NVDEC ─► NV12 (CUDA) ─►     Pipeline::produce(next grid position)
 | Capture card (3) | `input/v4l2_source.*` implementing `FrameSource` | skipped for now (no card) |
 | Low-latency live mode (3) | ✅ 0.4: `Settings::live_mode`, `Pipeline::produce_live` | low latency = newest frame; smooth = frame gen one frame back |
 | DLSS SR / DLSS-G + optical flow (4) | ✅ 0.5: `dlss-module/`, `src/dlss/`, `gpu/optical_flow.*` | below VSR / VFX on compressed video; cheap high multipliers |
-| DLSS 5 neural rendering (4+) | `dlss-module/` (feature 18) when NVIDIA ships `libnvidia-ngx-dlssnr.so` | spike S10: not on Linux yet |
+| DLSS 5 neural rendering | ✅ 0.6: `dlss5-helper/` (Windows helper under Proton), `src/dlss5/` | native `dlss-module/` route when NVIDIA ships `libnvidia-ngx-dlssnr.so` (S10) |
 | VSR / frame gen off the render thread | ✅ 0.3: `pipeline/render_ahead.*` | frame gen HIGH smooth at 165 Hz (stride 2) |
 | Side-by-side comparison (2) | ✅ 0.3: pipeline keeps originals, presenter split blit | UI draws the line |
 | NVENC recording / export (5) | `output/nvenc_recorder.*`; `nitid-cli export` command | `nitid-cli`'s ffmpeg-pipe writer is a stopgap |

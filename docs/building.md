@@ -20,6 +20,11 @@
   developer builds use the SDK's own runtime libraries. Without it the module is skipped and DLSS is unavailable.
   The runtime is searched in `$NITID_DLSS_DIR` (only there, if set), `$XDG_DATA_HOME/nitid/dlss` (what
   `packaging/linux/nitid-setup-dlss` installs), `<libnitid dir>/nitid/dlss`, then the SDK folder.
+- MinGW-w64 (optional; the DLSS 5 helper, a small Windows program): Ubuntu `g++-mingw-w64-x86-64-posix`, Arch
+  `mingw-w64-gcc`. Without it the build skips the helper and DLSS 5 is unavailable; `-DNITID_DLSS5_HELPER_DOCKER=ON`
+  builds it in the release Docker image instead. At run time DLSS 5 also needs Proton from Steam and
+  `nvngx_dlssnr.dll` (`packaging/linux/nitid-setup-dlss5 <file>`, or `$NITID_DLSS5_DLL`); the helper is searched in
+  `$NITID_DLSS5_HELPER_DIR`, `<libnitid dir>/nitid/dlss5`, then the build folder. `$NITID_PROTON` picks a Proton.
   `NITID_NGX_LOG=1` turns on NVIDIA's NGX log.
 
 ## Build

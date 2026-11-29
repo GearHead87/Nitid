@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Release test 01: the Linux release tarball, built in Docker (Ubuntu 24.04, as in GitHub Actions), used the way
 # a user would on this machine (Arch, NVIDIA GPU): extract to a temp folder, install the VFX and DLSS runtimes with
-# nitid-setup-vfx / -dlss, check info, play videos in the window, and compare its bench output with the developer
+# nitid-setup-vfx / -dlss and the DLSS 5 DLL with nitid-setup-dlss5 (0.6+: the copy from spike S11, never committed;
+# $DLSS5_DLL to use another), check info, play videos in the window, and compare its bench output with the developer
 # build's (same code, bundled FFmpeg 9.1 vs the system's).
 # Everything goes to /tmp (removed at the end); the build itself stays in the nitid-release-work Docker volume.
 #   tests/release/01-linux-tarball/run.sh [--no-build]
@@ -24,7 +25,8 @@ tarball=$(ls "$root"/out/nitid-*-linux-x86_64.tar.gz | tail -1)
 tar -xzf "$tarball" -C "$tmp"
 app=$(ls -d "$tmp"/nitid-*-linux-x86_64)
 export XDG_DATA_HOME="$tmp/xdg"     # nitid-setup-vfx installs here instead of ~/.local/share
-unset LD_LIBRARY_PATH NITID_VFX_DIR NITID_DLSS_DIR NITID_DLSS_MODULE
+unset LD_LIBRARY_PATH NITID_VFX_DIR NITID_DLSS_DIR NITID_DLSS_MODULE NITID_DLSS5_DLL NITID_DLSS5_HELPER_DIR NITID_PROTON
+dlss5_dll="${DLSS5_DLL:-$HOME/.local/share/nitid-untrusted/dlssnr-hf-310.8.0/nvngx_dlssnr.dll}"
 
 echo
 echo "### Host libraries the binaries resolve (outside lib/)"
@@ -52,6 +54,14 @@ echo '```'
 "$app/bin/nitid-setup-dlss" --yes 2>&1 | grep -v '^#\|%\|^>>'
 "$app/bin/nitid-setup-dlss" --yes 2>&1 | tail -1     # second run: already installed
 du -sh "$XDG_DATA_HOME/nitid/dlss"
+echo '```'
+
+echo
+echo "### nitid-setup-dlss5 (0.6+)"
+echo '```'
+ls "$app/lib/nitid/dlss5"
+"$app/bin/nitid-setup-dlss5" "$dlss5_dll" 2>&1 | sed "s|$tmp|\$TMP|g"
+"$app/bin/nitid-setup-dlss5" --status 2>&1 | sed "s|$tmp|\$TMP|g"
 echo '```'
 
 echo
@@ -86,6 +96,10 @@ timeout 40 "$app/bin/nitid" "$media/lq_540p.mp4" --upscale dlss --frame-gen dlss
 echo "== src_1080p.mp4 --upscale dlss --frame-gen dlss-lite --multiplier 4 (4K output in a 3840x2160 window)"
 timeout 40 "$app/bin/nitid" "$media/src_1080p.mp4" --upscale dlss --frame-gen dlss-lite --multiplier 4 \
   --width 3840 --height 2160 --quit-after 6 --volume 0.2 2>&1 | grep -E '^(Display|Upscale|FrameGen|Motion):' || true
+echo "== sintel_trailer-1080p.mp4 --enhance dlss5 --start 14 (DLSS 5 through the helper under Proton, VSR + frame gen)"
+timeout 60 "$app/bin/nitid" "$media/sintel_trailer-1080p.mp4" --enhance dlss5 --start 14 --quit-after 8 --volume 0.2 2>&1 \
+  | grep -E 'DLSS 5: (ready|starting)|^(Display|Upscale|Enhance|FrameGen):' | sed 's/^.*DLSS 5: /DLSS 5: /' || true
+echo "  helper processes left: $(pgrep -fc nitid-dlss5-helper || true), /dev/shm files left: $(ls /dev/shm | grep -c '^nitid-dlss5-' || true)"
 echo "== no file (open screen), 3 s"
 timeout 40 "$app/bin/nitid" --quit-after 3 >/dev/null 2>&1 && echo "ran, exit 0"
 echo '```'
@@ -93,14 +107,18 @@ echo '```'
 echo
 echo "### Release build vs developer build: same bench output?"
 echo "540p -> 1080p, first 96 output frames, lossless: (1) VSR HIGH + frame gen MEDIUM 2x, (2) FSR 1 + seek to 4 s,"
-echo "(3) DLSS + DLSS frame generation 4x (0.5+)."
+echo "(3) DLSS + DLSS frame generation 4x (0.5+), (4) VSR HIGH + DLSS 5 (0.6+)."
 echo '```'
-for job in "vsr --frame-gen medium --multiplier 2" "fsr --upscale fsr --start 4" "dlss --upscale dlss --frame-gen dlss --multiplier 4"; do
+for job in "vsr --frame-gen medium --multiplier 2" "fsr --upscale fsr --start 4" "dlss --upscale dlss --frame-gen dlss --multiplier 4" \
+           "dlss5 --enhance dlss5 --start 14"; do
   read -r name args <<<"$job"
   for b in release dev; do
     cli=$([ $b = release ] && echo "$app/bin/nitid-cli" || echo "$dev_cli")
+    f="$media/lq_540p.mp4"; [ $name = dlss5 ] && f="$media/sintel_trailer-1080p.mp4"
+    # (the developer build gets the DLL through NITID_DLSS5_DLL; the release build from nitid-setup-dlss5)
     # shellcheck disable=SC2086
-    "$cli" bench "$media/lq_540p.mp4" --size 1920x1080 $args --frames 96 --lossless -o "$tmp/${name}_$b.mkv" >/dev/null 2>&1
+    NITID_DLSS5_DLL=$([ $b = dev ] && echo "$dlss5_dll") "$cli" bench "$f" --size 1920x1080 $args --frames 96 --lossless \
+      -o "$tmp/${name}_$b.mkv" >/dev/null 2>&1
   done
   for b in release dev; do
     ffmpeg -hide_banner -loglevel error -nostdin -i "$tmp/${name}_$b.mkv" -map 0:v -f framemd5 - | grep -v '^#' | md5sum | sed "s/-/$name $b frames/"
@@ -109,8 +127,9 @@ done
 echo '```'
 
 echo
-echo "### nitid-setup-vfx / nitid-setup-dlss --uninstall"
+echo "### nitid-setup-vfx / nitid-setup-dlss / nitid-setup-dlss5 --uninstall"
 echo '```'
 "$app/bin/nitid-setup-vfx" --uninstall
 "$app/bin/nitid-setup-dlss" --uninstall
+"$app/bin/nitid-setup-dlss5" --uninstall
 echo '```'

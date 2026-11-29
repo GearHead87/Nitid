@@ -64,6 +64,21 @@ above is clean. The desktop was busy, as seen before (memory: missed-refresh cou
 Found while building: Ubuntu 24.04's Vulkan headers only know the old name of the optical flow format
 (`VK_FORMAT_R16G16_S10_5_NV`, an alias of `..._SFIXED5_NV` in newer headers); fixed before the release.
 
+## 0.6.0 (2026-11-29)
+
+[output-2026-11-29-v0.6.0.md](output-2026-11-29-v0.6.0.md): tarball 13 MB.
+- **What's new in the tarball:** the DLSS 5 helper (`lib/nitid/dlss5/nitid-dlss5-helper.exe` + `nvngx.dll`, built with MinGW in the Ubuntu
+  image) and `bin/nitid-setup-dlss5`. The dependency check passes (the helper's PE files are not ELF, so they need nothing from the host),
+  and the smoke test checks both PE files.
+- **Install.** `nitid-setup-dlss5` installed the S11 DLL (recognised as the tested 310.8.0 copy) into a temporary `XDG_DATA_HOME`.
+- **Playback.** `nitid --enhance dlss5` from the tarball, sintel 1080p in the default window with VSR high and VFX frame gen
+  every refresh:
+  - helper ready after 755 ms (GE-Proton11-12), DLSS 5 5.38 ms per frame (GPU 4.19);
+  - 165 fps, 0 missed refreshes, 21 late frames;
+  - no helper processes or `/dev/shm` files left afterwards.
+- **Release vs developer build.** Identical frames for VSR, FSR, DLSS + DLSS frame gen 4x, and the new VSR high + DLSS 5 job (`377f50d1…`).
+- **Earlier rows.** The DLSS 4/5 rows from 0.5 are unchanged.
+
 ## Findings
 
 - **The DLSS runtime comes from NVIDIA's GitHub SDK repository** (raw files at a pinned tag, SHA-256 checked by

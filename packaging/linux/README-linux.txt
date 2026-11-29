@@ -17,6 +17,8 @@ Start
        ./bin/nitid-setup-vfx
      Optional, for DLSS upscaling and DLSS frame generation (67 MB, NVIDIA's license):
        ./bin/nitid-setup-dlss
+     Optional, for DLSS 5 (neural rendering; needs Proton in Steam and an nvngx_dlssnr.dll you supply):
+       ./bin/nitid-setup-dlss5 /path/to/nvngx_dlssnr.dll
   3. Check what Nitid sees:
        ./bin/nitid-cli info
   4. Play a video:
@@ -26,13 +28,14 @@ Start
 
 In the player, move the mouse for the controls (seek bar, volume, Settings and Stats panels); F1 lists the keys.
 Space pause, Left/Right seek, Up/Down volume, M mute, V upscaler (VSR / DLSS / FSR 1 / NIS / off), G frame gen,
-D frame gen VFX / DLSS, 0 2 3 4 6 frames per source frame,
+D frame gen VFX / DLSS, 0 2 3 4 6 frames per source frame, E DLSS 5, N DLSS 5 style, [ ] DLSS 5 intensity,
 X compare original | Nitid, L live mode, P settings, I stats, Tab hide controls, F or double-click fullscreen, Esc quit.
 All options: ./bin/nitid --help   and   ./bin/nitid-cli --help
 
 Files
-  bin/            nitid (player), nitid-cli (info, bench), nitid-setup-vfx, nitid-setup-dlss
-  lib/            libnitid, its DLSS module (libnitid-dlss.so) and the bundled FFmpeg and SDL3 libraries
+  bin/            nitid (player), nitid-cli (info, bench), nitid-setup-vfx, nitid-setup-dlss, nitid-setup-dlss5
+  lib/            libnitid, its DLSS module (libnitid-dlss.so), the DLSS 5 helper (nitid/dlss5, a Windows
+                  program run under Proton) and the bundled FFmpeg and SDL3 libraries
   share/doc/nitid CHANGELOG.md, README.md, THIRD-PARTY-NOTICES.md, licenses/
 
 Source, issues and releases: https://github.com/GearHead87/Nitid

@@ -8,6 +8,46 @@ release workflow puts that section at the top of the GitHub release, followed by
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-29
+
+DLSS 5 (NVIDIA DLSS Neural Rendering) on Linux: a new "Enhance" stage that re-renders lighting, skin and materials,
+running NVIDIA's Windows DLL in a small helper under Proton from your Steam installation.
+Test results: [tests/v0.6](https://github.com/GearHead87/Nitid/blob/main/tests/v0.6/README.md).
+
+### Added
+- **DLSS 5** (`--enhance dlss5`, `dlss5-natural`, `dlss5-cinematic`; `E` on / off, `N` style, `[` / `]` intensity;
+  "Enhance" in the settings panel). It runs on every real frame after upscaling and before frame generation, so it
+  works with every upscaler and both frame generators. Styles: default, natural, cinematic; intensity 0–100%.
+  About 4.8 ms per 1080p frame and 15 ms per 4K frame on an RTX 5080; no added flicker or ghosting in the tests.
+- **Where DLSS 5 runs** (`--enhance-at auto|before|after`): after upscaling adds the most detail; before upscaling
+  is much cheaper at large sizes (1080p video to 4K: 4.8 instead of 15 ms per frame) and looks close. Auto: after
+  up to 2560x1440, before above that and for screen capture (where processing time is latency).
+- **The DLSS 5 helper** (`lib/nitid/dlss5/nitid-dlss5-helper.exe`, built with MinGW): starts in the background in
+  about 0.7 s (frames show unprocessed meanwhile), shares frames with Nitid through a `/dev/shm` file with no CPU
+  copies (0.8 ms per 1080p frame), and stops when DLSS 5 is turned off or Nitid exits. Its own Proton prefix lives
+  in `~/.cache/nitid/dlss5`.
+- **Proton discovery**: every Proton in Steam (all library folders and `compatibilitytools.d`), the newest GE-Proton
+  first, then the newest Proton. `--proton NAME` (or `$NITID_PROTON`) picks one. `nitid-cli info` lists them.
+- `nitid-setup-dlss5 <file>`: checks and installs `nvngx_dlssnr.dll`, which you supply (see Known limits).
+- `nitid-cli bench --enhance ...`; `Engine::wait_for_effects()` waits for the helper before headless rendering.
+
+### Changed
+- Engine API: `Settings::enhance` (`Enhance`), `dlss5_style` (`Dlss5Style`), `dlss5_intensity`, `dlss5_placement`
+  (`Dlss5Placement`), `parse_enhance()`, `enhance_name()`; `EngineOptions::proton`; `Capabilities` gained `dlss5`,
+  `dlss5_error`, `dlss5_proton`, `protons`; `Stats` gained `enhance_active`, `enhance_note`,
+  `enhance_before_upscale`, `avg.enhance_ms` and `avg.enhance_gpu_ms`.
+- The release build needs MinGW (g++-mingw-w64) for the helper; other builds skip it when MinGW is missing.
+
+### Known limits
+- **Nitid does not include or download DLSS 5.** NVIDIA has not released DLSS Neural Rendering publicly or for
+  Linux; the tested `nvngx_dlssnr.dll` (310.8.0) comes from outside NVIDIA's SDKs. You supply a copy you have the
+  right to use, and `nitid-setup-dlss5` installs it.
+- Needs Proton from Steam (tested: Proton 10.0, 11.0, Experimental, GE-Proton10-34, GE-Proton11-12,
+  Proton-CachyOS 11.0), and an RTX GPU that can run the DLL (tested on RTX 50).
+- DLSS 5 changes the look of the video (lighting, colour grade, skin); whether that is better is a matter of taste.
+- At 4K after upscaling it manages about 55 real frames per second; Auto placement avoids that by running it before
+  upscaling.
+
 ## [0.5.0] - 2026-11-28
 
 NVIDIA DLSS on video, natively on Linux: DLSS upscaling and DLSS frame generation (up to 6x) next to the VFX ones.
@@ -160,7 +200,8 @@ display, on Linux. Test results: [tests/v0.1](https://github.com/GearHead87/Niti
 - No audio, no seeking, no on-screen menu and no HDR output yet.
 - Needs an NVIDIA RTX GPU; frame generation needs RTX 40 or 50.
 
-[Unreleased]: https://github.com/GearHead87/Nitid/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/GearHead87/Nitid/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/GearHead87/Nitid/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/GearHead87/Nitid/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/GearHead87/Nitid/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/GearHead87/Nitid/compare/v0.2.0...v0.3.0
