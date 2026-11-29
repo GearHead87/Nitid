@@ -10,7 +10,7 @@ set -uo pipefail
 root="$(cd "$(dirname "$0")/../../.." && pwd)"
 here="$root/tools/spikes/s12-dlssnr-transport"
 bin="$root/build-spikes/s12-dlssnr-transport"
-dll="${NITID_DLSSNR_DLL:-$HOME/.local/share/nitid-untrusted/dlssnr-hf-310.8.0/nvngx_dlssnr.dll}"
+dll="${NITID_DLSSNR_DLL:-${XDG_DATA_HOME:-$HOME/.local/share}/nitid/dlss5/nvngx_dlssnr.dll}"
 steam="$HOME/.local/share/Steam"
 name="${1:-GE-Proton11-12}"
 proton="$steam/compatibilitytools.d/$name"

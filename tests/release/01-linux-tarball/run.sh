@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Release test 01: the Linux release tarball, built in Docker (Ubuntu 24.04, as in GitHub Actions), used the way
 # a user would on this machine (Arch, NVIDIA GPU): extract to a temp folder, install the VFX and DLSS runtimes with
-# nitid-setup-vfx / -dlss and the DLSS 5 DLL with nitid-setup-dlss5 (0.6+: the copy from spike S11, never committed;
+# nitid-setup-vfx / -dlss and the DLSS 5 DLL with nitid-setup-dlss5 (0.6+: the developer's installed copy, never committed;
 # $DLSS5_DLL to use another), check info, play videos in the window, and compare its bench output with the developer
 # build's (same code, bundled FFmpeg 9.1 vs the system's).
 # Everything goes to /tmp (removed at the end); the build itself stays in the nitid-release-work Docker volume.
@@ -26,7 +26,7 @@ tar -xzf "$tarball" -C "$tmp"
 app=$(ls -d "$tmp"/nitid-*-linux-x86_64)
 export XDG_DATA_HOME="$tmp/xdg"     # nitid-setup-vfx installs here instead of ~/.local/share
 unset LD_LIBRARY_PATH NITID_VFX_DIR NITID_DLSS_DIR NITID_DLSS_MODULE NITID_DLSS5_DLL NITID_DLSS5_HELPER_DIR NITID_PROTON
-dlss5_dll="${DLSS5_DLL:-$HOME/.local/share/nitid-untrusted/dlssnr-hf-310.8.0/nvngx_dlssnr.dll}"
+dlss5_dll="${DLSS5_DLL:-${XDG_DATA_HOME:-$HOME/.local/share}/nitid/dlss5/nvngx_dlssnr.dll}"
 
 echo
 echo "### Host libraries the binaries resolve (outside lib/)"

@@ -20,7 +20,8 @@
 - **What it is.** According to that page it is the 310.8.0 build from an *NBA 2K27* development build, patched by modders so it
   also runs on RTX 30/40 (not needed on this RTX 50).
 - **Size and hash.** 165,840,496 bytes, sha256 `8270b350cd82de5ce89806872cdd6b6a9249b80836b91bbeb3573470744cc206`.
-- **Storage.** Kept outside the repo, in `~/.local/share/nitid-untrusted/dlssnr-hf-310.8.0/`. **It is never committed or redistributed.**
+- **Storage.** Kept outside the repo: first in `~/.local/share/nitid-untrusted/dlssnr-hf-310.8.0/`, since 0.6.0 only in
+  `~/.local/share/nitid/dlss5/` (where `nitid-setup-dlss5` installs it). **It is never committed or redistributed.**
 - **Exports.** It has the full NGX function set for D3D11, D3D12, CUDA **and Vulkan**.
 - **Imports.** It imports only Windows system DLLs: KERNEL32, USER32, ADVAPI32 and VERSION. There are no network DLLs. At run time it loads crypt DLLs (to check
   signatures), `nvapi64.dll` (Proton's DXVK-NVAPI) and `vulkan-1.dll` (winevulkan).

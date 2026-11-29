@@ -4,7 +4,7 @@
 #   tools/spikes/s11-dlssnr-proton/run.sh [proton name...]      (default: all found)
 #
 # Build first: tools/spikes/s11-dlssnr-proton/build.sh
-# Needs nvngx_dlssnr.dll: $NITID_DLSSNR_DLL (default: the copy downloaded for this test, see NOTES.md).
+# Needs nvngx_dlssnr.dll: $NITID_DLSSNR_DLL (default: the copy nitid-setup-dlss5 installed).
 # Then, under the first Proton that passed: styles 0/1/2, intensity 0.5, and 4K timing.
 # Each Proton gets its own Wine prefix under ~/.cache/nitid/s11-compat/. Output: output-<date>.md here,
 # frames in /tmp/s11-dlssnr/.
@@ -12,7 +12,7 @@ set -uo pipefail
 root="$(cd "$(dirname "$0")/../../.." && pwd)"
 here="$root/tools/spikes/s11-dlssnr-proton"
 bin="$root/build-spikes/s11-dlssnr-proton"
-dll="${NITID_DLSSNR_DLL:-$HOME/.local/share/nitid-untrusted/dlssnr-hf-310.8.0/nvngx_dlssnr.dll}"
+dll="${NITID_DLSSNR_DLL:-${XDG_DATA_HOME:-$HOME/.local/share}/nitid/dlss5/nvngx_dlssnr.dll}"
 steam="$HOME/.local/share/Steam"
 tmp=/tmp/s11-dlssnr
 day="$(date +%F)"
