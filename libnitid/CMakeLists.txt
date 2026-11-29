@@ -161,6 +161,7 @@ add_library(libnitid
   src/pipeline/render_ahead.cpp  # window output: pipeline on its own thread, ahead of the display
   # output: window presenter (recording and virtual camera later)
   src/output/swapchain_presenter.cpp
+  src/output/recorder.cpp      # NVENC recording / export (libavcodec, CUDA frames)
 )
 add_library(nitid::nitid ALIAS libnitid)
 

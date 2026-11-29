@@ -128,3 +128,28 @@ extern "C" __global__ void flow_to_motion(const short2* flow, int fw, int fh, in
     const float vy = ((a.y * (1 - ax) + b.y * ax) * (1 - ay) + (c.y * (1 - ax) + d.y * ax) * ay) * (scale / 32.0f);
     motion[size_t(y) * w + x] = unsigned(half_bits(vx)) | (unsigned(half_bits(vy)) << 16);
 }
+
+// --- Output: RGBA8 -> NV12 for the video encoder (NVENC) ------------------------------------------------------------
+
+// BT.709, limited range (16-235 / 16-240), the usual tagging for HD / UHD video. One thread per 2x2 block: four luma
+// samples and one averaged chroma pair. w and h are even.
+extern "C" __global__ void rgba_to_nv12(const uchar4* rgba, int src_w, int w, int h, unsigned char* y_plane, size_t y_pitch,
+                                        unsigned char* uv_plane, size_t uv_pitch)
+{
+    const int bx = blockIdx.x * blockDim.x + threadIdx.x, by = blockIdx.y * blockDim.y + threadIdx.y;
+    if (bx * 2 >= w || by * 2 >= h) return;
+    float cb = 0, cr = 0;
+    for (int dy = 0; dy < 2; ++dy)
+        for (int dx = 0; dx < 2; ++dx) {
+            const int x = bx * 2 + dx, y = by * 2 + dy;
+            const uchar4 p = rgba[size_t(y) * src_w + x];
+            const float r = p.x * (1.0f / 255.0f), g = p.y * (1.0f / 255.0f), b = p.z * (1.0f / 255.0f);
+            const float yy = 0.2126f * r + 0.7152f * g + 0.0722f * b;
+            y_plane[size_t(y) * y_pitch + x] = (unsigned char)(16.0f + 219.0f * yy + 0.5f);
+            cb += (b - yy) / 1.8556f;
+            cr += (r - yy) / 1.5748f;
+        }
+    unsigned char* uv = uv_plane + size_t(by) * uv_pitch + size_t(bx) * 2;
+    uv[0] = (unsigned char)fminf(fmaxf(128.0f + 224.0f * (cb * 0.25f) + 0.5f, 0.0f), 255.0f);
+    uv[1] = (unsigned char)fminf(fmaxf(128.0f + 224.0f * (cr * 0.25f) + 0.5f, 0.0f), 255.0f);
+}

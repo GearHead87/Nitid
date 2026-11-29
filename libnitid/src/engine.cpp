@@ -12,6 +12,7 @@
 #include "input/ffmpeg_file_source.hpp"
 #include "input/pipewire_capture.hpp"
 #include "input/screencast_portal.hpp"
+#include "output/recorder.hpp"
 #include "output/swapchain_presenter.hpp"
 #include "pipeline/frame_clock.hpp"
 #include "pipeline/pipeline.hpp"
@@ -64,6 +65,9 @@ struct Engine::Impl {
 
     Size headless_box;
     int64_t headless_n = 0;
+
+    std::string source_path;                    // the open file ("" for live input)
+    std::unique_ptr<output::Recorder> recorder;
 
     RunningAverage output_ms;
     uint64_t output_frames = 0;
@@ -177,6 +181,13 @@ Engine::~Engine()
 {
     if (!impl_) return;
     // Order matters: stop decoding, release GPU users, then the contexts.
+    if (impl_->recorder) {
+        try {
+            stop_recording();  // the file is finished, not left without its trailer
+        } catch (const Error& e) {
+            log::error("{}", e.what());
+        }
+    }
     impl_->ahead.reset();  // stops the worker before the pipeline goes
     impl_->audio.reset();
     impl_->pipe.reset();
@@ -229,6 +240,7 @@ SourceInfo Engine::open_file(const std::string& path, const OpenOptions& options
     m.ensure_device(VK_NULL_HANDLE);
     close_source();
     m.open_options = options;
+    m.source_path = path;
     input::GpuDecode gd{m.cuda->ctx, m.kernels.get()};
     auto file = std::make_unique<input::FfmpegFileSource>(path, options, int(m.cuda->device), &gd);
     file->set_scene_cut_detection(m.settings.scene_cut_detection);
@@ -299,6 +311,8 @@ SourceInfo Engine::open_screen_capture(const ScreenCaptureOptions& options)
 void Engine::close_source()
 {
     Impl& m = *impl_;
+    if (m.recorder) stop_recording();
+    m.source_path.clear();
     m.capture = nullptr;
     m.ahead.reset();
     m.audio.reset();
@@ -621,6 +635,7 @@ bool Engine::render_headless(std::span<std::uint8_t> rgba)
     if (!out) return false;
     ++m.headless_n;
     m.position_s = position / m.source->info().fps;
+    if (m.recorder) m.recorder->add(out->ptr, out->size.w, 0);
     if (!rgba.empty()) {
         size_t bytes = size_t(out->size.w) * out->size.h * 4;
         if (rgba.size() < bytes) throw Error("render_headless(): output buffer too small");
@@ -631,6 +646,57 @@ bool Engine::render_headless(std::span<std::uint8_t> rgba)
     }
     m.count_output();
     return true;
+}
+
+void Engine::start_recording(const RecordOptions& options)
+{
+    Impl& m = *impl_;
+    if (!m.source) throw Error("start_recording() needs an open source");
+    if (m.presenter) throw Error("recording window output comes later; use headless output (nitid-cli export)");
+    if (m.recorder) throw Error("already recording");
+    m.cuda->make_current();
+    if (!m.headless_box.w) set_headless_output(0, 0);
+    m.pipe->configure(m.headless_box, m.settings);
+    output::RecorderConfig c;
+    c.options = options;
+    c.width = m.pipe->work_size().w;
+    c.height = m.pipe->work_size().h;
+    c.fps = headless_fps();
+    c.constant_rate = true;
+    c.audio_file = m.source_path;
+    const int mult = m.effective_multiplier(false);
+    c.audio_from_s = double(m.headless_n) / mult / m.source->info().fps;
+    m.recorder = std::make_unique<output::Recorder>(*m.cuda, *m.kernels, c);
+}
+
+RecordResult Engine::stop_recording()
+{
+    Impl& m = *impl_;
+    if (!m.recorder) return {};
+    m.cuda->make_current();
+    RecordResult r = m.recorder->finish();
+    m.recorder.reset();
+    return r;
+}
+
+bool Engine::recording() const noexcept { return impl_->recorder != nullptr; }
+
+std::string_view to_string(VideoCodec c) noexcept
+{
+    switch (c) {
+        case VideoCodec::H264: return "h264";
+        case VideoCodec::Hevc: return "hevc";
+        case VideoCodec::Av1: return "av1";
+    }
+    return "?";
+}
+
+bool parse_video_codec(std::string_view name, VideoCodec& c) noexcept
+{
+    for (auto v : {VideoCodec::H264, VideoCodec::Hevc, VideoCodec::Av1})
+        if (name == to_string(v)) return c = v, true;
+    if (name == "h265") return c = VideoCodec::Hevc, true;
+    return false;
 }
 
 } // namespace nitid

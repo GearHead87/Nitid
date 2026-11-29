@@ -44,7 +44,7 @@ nitid-X.Y.Z-linux-x86_64/
   lib/libnitid.so.0             engine
   lib/libnitid-dlss.so          DLSS module (NVIDIA's DLSS SDK code; loaded at run time)
   lib/nitid/dlss5/              DLSS 5 helper: nitid-dlss5-helper.exe + nvngx.dll (Windows, MinGW; runs under Proton)
-  lib/libav*.so, libsw*.so      FFmpeg 9.1, LGPL, NVDEC on, decoding only (packaging/linux/build-deps.sh)
+  lib/libav*.so, libsw*.so      FFmpeg 9.1, LGPL, NVDEC decoding, NVENC encoding, MKV/MP4/MOV (packaging/linux/build-deps.sh)
   lib/libSDL3.so.0              SDL 3
   README.txt
   share/doc/nitid/              CHANGELOG.md, README.md, THIRD-PARTY-NOTICES.md, licenses/

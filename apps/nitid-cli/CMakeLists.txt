@@ -21,6 +21,7 @@ add_executable(nitid-cli
   src/commands/info.cpp        # nitid-cli info
   src/commands/bench.cpp       # nitid-cli bench
   src/commands/presets.cpp     # nitid-cli presets
+  src/commands/export.cpp      # nitid-cli export (NVENC)
   src/util/video_writer.cpp    # RGBA -> video file (ffmpeg pipe)
 )
 target_include_directories(nitid-cli PRIVATE src ${CMAKE_CURRENT_SOURCE_DIR}/../common)  # common: options shared with nitid

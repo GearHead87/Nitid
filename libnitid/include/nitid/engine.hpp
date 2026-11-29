@@ -27,6 +27,27 @@ struct EngineOptions {
     std::string proton;
 };
 
+// Recording / export (0.8): NVENC through FFmpeg.
+enum class VideoCodec : std::uint8_t { H264, Hevc, Av1 };
+NITID_EXPORT std::string_view to_string(VideoCodec c) noexcept;
+NITID_EXPORT bool parse_video_codec(std::string_view name, VideoCodec& c) noexcept;  // "h264", "hevc", "av1"
+
+struct RecordOptions {
+    std::string path;                    // .mkv, .mp4 or .mov (the container follows the extension)
+    VideoCodec codec = VideoCodec::Hevc;
+    int quality = 23;                    // constant quality (NVENC CQ): lower = better and bigger (1..51, AV1 1..63)
+    int bitrate_kbps = 0;                // > 0: this average bitrate instead of constant quality
+    bool audio = true;                   // files: copy the sound of the part recorded (no re-encoding)
+};
+
+struct RecordResult {
+    std::string path;
+    std::int64_t frames = 0;
+    double duration_s = 0;
+    std::uint64_t bytes = 0;
+    std::string audio;  // "copied (aac)", "none (the file has no sound)", "off"
+};
+
 // What this machine can do. Filled in by Engine::create().
 struct Capabilities {
     std::string gpu_name;
@@ -132,6 +153,14 @@ public:
     // Produces the next output frame. If rgba is not empty (width*height*4 bytes), the frame is copied
     // into it. Returns false at the end of the source.
     bool render_headless(std::span<std::uint8_t> rgba = {});
+
+    // --- Recording (0.8) ---------------------------------------------------------------------------
+    // Headless output: every frame render_headless() produces from now on is encoded (constant frame rate =
+    // headless_fps()), with the file's sound from the current position. Throws nitid::Error if the file or the
+    // encoder can't be started.
+    void start_recording(const RecordOptions& options);
+    RecordResult stop_recording();  // finishes the file (also done when the source closes)
+    bool recording() const noexcept;
 
 private:
     Engine();

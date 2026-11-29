@@ -41,8 +41,14 @@ public:
     void flow_to_motion(CUdeviceptr flow, int fw, int fh, int grid, CUdeviceptr motion, int width, int height, float scale,
                         CUstream stream);
 
+    // Encoder input: RGBA8 (src_w wide, tightly packed) -> NV12, BT.709 limited range, w x h (even) at the top left.
+    bool has_nv12() const { return nv12_ != nullptr; }
+    void rgba_to_nv12(CUdeviceptr rgba, int src_w, int w, int h, CUdeviceptr y, size_t y_pitch, CUdeviceptr uv, size_t uv_pitch,
+                      CUstream stream);
+
 private:
     CUmodule module_ = nullptr;
+    CUfunction nv12_ = nullptr;
     CUfunction luma_ = nullptr;
     CUfunction flow_ = nullptr;
     CUfunction rgbx_ = nullptr;

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the libraries a Nitid release bundles, from source, into $DEPS_PREFIX:
-#   FFmpeg (LGPL, shared, NVDEC on, decoding only), SDL3, plus build-only nv-codec-headers and CLI11.
+#   FFmpeg (LGPL, shared, NVDEC on, decoding plus NVENC encoding and the MKV / MP4 / MOV muxers), SDL3, plus
+#   build-only nv-codec-headers and CLI11.
 # Distros ship different FFmpeg versions, so a release that linked the system FFmpeg would only run on one
 # distro. Re-running skips what is already built (a stamp records the versions), so CI can cache $DEPS_PREFIX.
 #
@@ -36,13 +37,15 @@ fetch "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz" "$FFMPEG_SHA25
 (
   cd "$work/src/ffmpeg-$FFMPEG_VERSION"
   # LGPL build (no --enable-gpl/nonfree). Nothing is autodetected, so the libraries depend only on glibc and
-  # zlib; NVIDIA's libcuda/libnvcuvid are opened at run time by FFmpeg itself (ffnvcodec).
+  # zlib; NVIDIA's libcuda/libnvcuvid/libnvidia-encode are opened at run time by FFmpeg itself (ffnvcodec).
+  # Encoding (0.8: nitid-cli export, recording): only NVENC (H.264, HEVC, AV1) and the MKV / MP4 / MOV muxers.
   PKG_CONFIG_PATH="$prefix/lib/pkgconfig" ./configure \
     --prefix="$prefix" --enable-shared --disable-static \
     --disable-programs --disable-doc --disable-autodetect \
     --disable-avdevice --disable-avfilter --disable-encoders --disable-muxers --disable-devices \
     --disable-network --enable-zlib \
-    --enable-ffnvcodec --enable-nvdec --enable-cuvid \
+    --enable-ffnvcodec --enable-nvdec --enable-cuvid --enable-nvenc \
+    --enable-encoder=h264_nvenc,hevc_nvenc,av1_nvenc --enable-muxer=matroska,mp4,mov \
     > "$work/ffmpeg-configure.log"
   make -j"$jobs" >/dev/null
   make install >/dev/null
