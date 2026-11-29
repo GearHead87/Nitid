@@ -5,6 +5,7 @@
 #include "core/log.hpp"
 #include "core/running_average.hpp"
 #include "dlss/runtime.hpp"
+#include "dlss5/host.hpp"
 #include "gpu/cuda_context.hpp"
 #include "gpu/kernels.hpp"
 #include "gpu/vulkan_context.hpp"
@@ -35,6 +36,7 @@ struct Engine::Impl {
     std::shared_ptr<const vfx::Api> vfx;
     std::unique_ptr<gpu::Kernels> kernels;
     std::unique_ptr<dlss::Runtime> dlss;  // DLSS module (optional); started once the device exists
+    std::shared_ptr<dlss5::Host> dlss5;   // DLSS 5 helper (optional), shared by the pipelines
 
     std::unique_ptr<output::SwapchainPresenter> presenter;
     std::unique_ptr<input::FrameSource> source;
@@ -98,6 +100,7 @@ struct Engine::Impl {
         g.kernels = kernels.get();
         g.dlss = dlss && dlss->started() ? dlss.get() : nullptr;
         g.dlss_note = caps.dlss_error;
+        g.dlss5 = dlss5;
         return g;
     }
 
@@ -179,6 +182,7 @@ Engine::~Engine()
     impl_->source.reset();
     impl_->presenter.reset();
     impl_->kernels.reset();
+    impl_->dlss5.reset();  // stops the helper (uses CUDA)
     impl_->dlss.reset();  // NGX shutdown needs the device
     impl_->cuda.reset();
     impl_->vk.reset();
@@ -204,6 +208,12 @@ std::unique_ptr<Engine> Engine::create(const EngineOptions& options)
     m.caps.gpu_name = m.vk->props.deviceName;
     m.caps.driver_version = m.vk->driver_version();
     m.probe_effects();
+    m.dlss5 = std::make_shared<dlss5::Host>(*m.cuda, options.proton);
+    m.caps.dlss5 = m.dlss5->available();
+    m.caps.dlss5_error = m.dlss5->note();
+    if (m.caps.dlss5)
+        m.caps.dlss5_proton = m.dlss5->setup().proton.name + " (" + m.dlss5->setup().proton.version + ")";
+    for (auto& p : dlss5::find_protons()) m.caps.protons.push_back(p.name);
     // Headless use (no window to wait for): create the device now, so DLSS availability is known right away.
     if (options.instance_extensions.empty()) m.ensure_device(VK_NULL_HANDLE);
     return e;
@@ -567,6 +577,15 @@ VulkanDevice Engine::vulkan_device() const
 void Engine::capture_next_window_frame(const std::string& ppm_path)
 {
     if (impl_->presenter) impl_->presenter->capture_next(ppm_path);
+}
+
+bool Engine::wait_for_effects(double timeout_s)
+{
+    Impl& m = *impl_;
+    if (!m.pipe) return true;
+    m.cuda->make_current();
+    if (m.headless_box.w) m.pipe->configure(m.headless_box, m.settings);
+    return m.pipe->wait_for_enhance(timeout_s);
 }
 
 void Engine::set_headless_output(std::uint32_t width, std::uint32_t height)

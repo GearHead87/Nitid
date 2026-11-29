@@ -33,4 +33,8 @@ check "$stage/bin/nitid" --version
 "${env[@]}" "$stage/bin/nitid-setup-vfx" --help > /dev/null
 "${env[@]}" "$stage/bin/nitid-setup-dlss" --help > /dev/null
 [ -f "$stage/lib/libnitid-dlss.so" ] || { echo "FAILED: lib/libnitid-dlss.so missing"; exit 1; }
+"${env[@]}" "$stage/bin/nitid-setup-dlss5" --help > /dev/null
+for f in nitid-dlss5-helper.exe nvngx.dll; do
+  [ "$(head -c 2 "$stage/lib/nitid/dlss5/$f" 2>/dev/null)" = "MZ" ] || { echo "FAILED: lib/nitid/dlss5/$f missing"; exit 1; }
+done
 echo "smoke test passed"

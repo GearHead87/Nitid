@@ -35,6 +35,7 @@ struct AppOptions {
     double quit_after_s = 0;     // > 0: close after this long (for tests); prints a final report
     bool print_stats = false;    // one stats line per second on the terminal
     bool validation = false;
+    std::string proton;          // DLSS 5: Proton to run the helper with (empty: the best one in Steam)
     // On-screen controls: shown unless --capture-at is used (test images show the video only) or forced.
     int ui = -1;                 // -1 auto, 0 off, 1 on
     // Test hook: save the window image at these playback times (seconds) to "<prefix>_<time>s.ppm".

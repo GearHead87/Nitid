@@ -222,6 +222,16 @@ void test_settings()
     CHECK(parse_cleanup("deblur-high", s) && s.cleanup == Cleanup::Deblur && s.cleanup_strength == SuperResQuality::High);
     CHECK(parse_cleanup("off", s) && s.cleanup == Cleanup::Off);
     CHECK(!parse_cleanup("denoise-max", s) && !parse_cleanup("sharpen", s) && !parse_cleanup("off-high", s));
+    // DLSS 5 (enhance)
+    CHECK(s.enhance == Enhance::Off && enhance_name(s) == "off");
+    CHECK(parse_enhance("dlss5", s) && s.enhance == Enhance::Dlss5 && s.dlss5_style == Dlss5Style::Default &&
+          enhance_name(s) == "DLSS 5");
+    CHECK(parse_enhance("dlss5-cinematic", s) && s.dlss5_style == Dlss5Style::Cinematic && enhance_name(s) == "DLSS 5 cinematic");
+    s.dlss5_intensity = 0.5f;
+    CHECK(parse_enhance("dlss5-natural", s) && enhance_name(s) == "DLSS 5 natural 50%");
+    CHECK(parse_enhance("dlss5-default", s) && s.dlss5_style == Dlss5Style::Default);
+    CHECK(parse_enhance("off", s) && s.enhance == Enhance::Off);
+    CHECK(!parse_enhance("dlss5-vivid", s) && !parse_enhance("dlss5x", s) && !parse_enhance("dlss", s));
     // NIS output is capped at 2x the source.
     CHECK((upscale_target({960, 540}, {3840, 2160}, 2.0) == Size{1920, 1080}));
     CHECK((upscale_target({960, 540}, {3840, 2160}) == Size{3840, 2160}));

@@ -78,9 +78,11 @@ PKG_CONFIG_PATH="$deps/lib/pkgconfig" cmake -S "$repo" -B "$build" -G Ninja \
   -DCMAKE_INSTALL_PREFIX="$stage" -DCMAKE_INSTALL_LIBDIR=lib \
   -DNITID_VFX_INCLUDE_DIR="$vfx_inc" -DNITID_VFX_RUNTIME_DIR= \
   -DNITID_DLSS_SDK_DIR="$dlss_sdk" -DNITID_DLSS_SDK_VERSION="$DLSS_SDK_VERSION" -DNITID_DLSS_RUNTIME_DIR= \
+  -DNITID_DLSS5_DEV_HELPER_DIR= \
   -DNITID_BUILD_TESTS=ON
 cmake --build "$build"
 [ -f "$build/libnitid/libnitid-dlss.so" ] || { echo "the DLSS module was not built" >&2; exit 1; }
+[ -f "$build/libnitid/dlss5/nitid-dlss5-helper.exe" ] || { echo "the DLSS 5 helper was not built (MinGW?)" >&2; exit 1; }
 ctest --test-dir "$build" --output-on-failure
 
 # --- install into the tarball folder --------------------------------------------------------------------
@@ -110,6 +112,7 @@ done
 
 install -m 0755 "$here/nitid-setup-vfx" "$stage/bin/nitid-setup-vfx"
 install -m 0755 "$here/nitid-setup-dlss" "$stage/bin/nitid-setup-dlss"
+install -m 0755 "$here/nitid-setup-dlss5" "$stage/bin/nitid-setup-dlss5"
 doc="$stage/share/doc/nitid"
 mkdir -p "$doc/licenses"
 cp "$repo/README.md" "$repo/CHANGELOG.md" "$here/THIRD-PARTY-NOTICES.md" "$doc/"

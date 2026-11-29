@@ -6,7 +6,9 @@
 #include <nitid/error.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <thread>
 #include <utility>
 
 namespace nitid::pipeline {
@@ -55,6 +57,7 @@ void Pipeline::restart()
     pending_cut_ = false;
     dlss_reset_ = true;
     flow_reset_ = true;
+    enhance_reset_ = true;
     if (dlss_fg_) dlss_fg_->restart();
 }
 
@@ -201,6 +204,24 @@ void Pipeline::configure(Size box, const Settings& settings)
         spatial_->configure(settings.upscaler == Upscaler::Nis ? gpu::SpatialKind::Nis : gpu::SpatialKind::Fsr1, src_.w,
                             src_.h, work_.w, work_.h, settings.sharpness);
 
+    // Enhance (DLSS 5) on the work-size frames. The helper starts in the background; until it is ready frames pass
+    // unchanged (enhance() notes it).
+    enhance_on_ = false;
+    enhance_note_.clear();
+    if (settings.enhance == Enhance::Dlss5) {
+        if (!gx_.dlss5) enhance_note_ = "DLSS 5 not available";
+        else if (!gx_.dlss5->available()) enhance_note_ = gx_.dlss5->note();
+        else {
+            enhance_on_ = true;
+            enhance_tuning_ = {unsigned(settings.dlss5_style), std::clamp(settings.dlss5_intensity, 0.0f, 1.0f)};
+            gx_.dlss5->client(work_.w, work_.h);  // start it now (or keep the running one)
+            enhance_reset_ = true;
+        }
+    } else if (gx_.dlss5) {
+        gx_.dlss5->release();
+    }
+    enhance_running_ = false;
+
     // Frame generation.
     fg_active_ = false;
     fg_dlss_ = false;
@@ -237,8 +258,10 @@ void Pipeline::configure(Size box, const Settings& settings)
     }
     if ((!fg_active_ || fg_dlss_) && fg_ && fg_->configured()) fg_->reset();
     if (!fg_dlss_ && dlss_fg_ && dlss_fg_->configured()) dlss_fg_->reset();
-    log::info("Pipeline: source {}x{} -> work {}x{} (upscaler {}, frame gen {})", src_.w, src_.h, work_.w, work_.h,
+    log::info("Pipeline: source {}x{} -> work {}x{} (upscaler {}, enhance {}, frame gen {})", src_.w, src_.h, work_.w,
+              work_.h,
               sr_active_ ? upscaling_name(settings) : cleanup_active_ ? std::string(to_string(settings.cleanup)) : sr_note_,
+              enhance_on_ ? enhance_name(settings) : enhance_note_.empty() ? "off" : enhance_note_,
               fg_active_ ? "on" : fg_note_);
 }
 
@@ -289,6 +312,34 @@ void Pipeline::upload(input::DecodedFrame& f, Slot& dst, bool cut)
         timed(upload_ms_, [&] { copy_in(dst.buf.ptr()); });
         motion(dst.buf.ptr());
     }
+    enhance(dst, cut);
+}
+
+void Pipeline::enhance(Slot& dst, bool cut)
+{
+    enhance_running_ = false;
+    if (!enhance_on_) return;
+    dlss5::Client* c = gx_.dlss5->client(work_.w, work_.h);
+    if (!c) return;
+    switch (c->state()) {
+        case dlss5::Client::State::Starting: enhance_note_ = "DLSS 5 " + c->note(); return;
+        case dlss5::Client::State::Failed: enhance_note_ = "DLSS 5 failed: " + c->note(); return;
+        case dlss5::Client::State::Ready: break;
+    }
+    const auto t0 = SteadyClock::now();
+    const bool ok = c->run(dst.buf.ptr(), work_.w, work_.h, enhance_reset_ || cut, enhance_tuning_);
+    cuda_.sync();
+    if (!ok) {
+        enhance_note_ = "DLSS 5 failed: " + c->note();
+        return;
+    }
+    if (!c->created()) {  // (creating the effect, ~0.1 s, is a one-off: not in the averages)
+        enhance_ms_.add(ms_since(t0));
+        enhance_gpu_ms_.add(c->gpu_ms());
+    }
+    enhance_reset_ = false;
+    enhance_running_ = true;
+    enhance_note_.clear();
 }
 
 bool Pipeline::fetch_next(int64_t min_index)
@@ -448,6 +499,17 @@ std::optional<Output> Pipeline::produce_live(bool interpolate, double target)
     return phase < 0.5f ? with(Output{c.buf.ptr(), work_, false}, c) : newest;
 }
 
+bool Pipeline::wait_for_enhance(double timeout_s)
+{
+    if (!enhance_on_ || !work_.w) return true;
+    dlss5::Client* c = gx_.dlss5->client(work_.w, work_.h);
+    const auto t0 = SteadyClock::now();
+    while (c && c->state() == dlss5::Client::State::Starting && ms_since(t0) < timeout_s * 1000)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    if (c && c->state() == dlss5::Client::State::Failed) enhance_note_ = "DLSS 5 failed: " + c->note();
+    return c && c->state() == dlss5::Client::State::Ready;
+}
+
 void Pipeline::fill_stats(Stats& s) const
 {
     s.source_width = src_.w, s.source_height = src_.h;
@@ -458,6 +520,8 @@ void Pipeline::fill_stats(Stats& s) const
     s.upscaler_mode = up_ == Up::Dlss && dlss_sr_ ? dlss_sr_->mode() : std::string();
     s.cleanup_active = cleanup_active_;
     s.cleanup_note = cleanup_note_;
+    s.enhance_active = enhance_running_;
+    s.enhance_note = enhance_note_;
     s.frame_gen_note = fg_note_;
     s.frame_gen_max_multiplier = fg_dlss_ ? gx_.dlss->caps().max_generated + 1 : 0;
     s.source_frames = source_frames_;
@@ -469,11 +533,14 @@ void Pipeline::fill_stats(Stats& s) const
     s.avg.upscale_ms = upscale_ms_.value();
     s.avg.frame_gen_ms = frame_gen_ms_.value();
     s.avg.motion_ms = flow_active_ ? motion_ms_.value() : 0;
+    s.avg.enhance_ms = enhance_on_ ? enhance_ms_.value() : 0;
+    s.avg.enhance_gpu_ms = enhance_on_ ? enhance_gpu_ms_.value() : 0;
 }
 
 void Pipeline::reset_stats()
 {
     decode_ms_.reset(), upload_ms_.reset(), upscale_ms_.reset(), frame_gen_ms_.reset(), motion_ms_.reset();
+    enhance_ms_.reset(), enhance_gpu_ms_.reset();
     source_frames_ = skipped_ = generated_ = cuts_ = 0;
 }
 

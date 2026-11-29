@@ -12,6 +12,8 @@ struct StageTimes {
     double upscale_ms = 0;    // upscaling or clean-up (per source frame)
     double frame_gen_ms = 0;  // VFX frame generation (per generated frame)
     double motion_ms = 0;     // optical flow motion vectors for DLSS (per source frame), 0 when not used
+    double enhance_ms = 0;    // DLSS 5 round trip to the helper (per source frame), 0 when not used
+    double enhance_gpu_ms = 0;  // of that, DLSS 5 itself on the GPU
     double output_ms = 0;     // copy to the display / CPU buffer (per output frame)
 };
 
@@ -32,6 +34,8 @@ struct Stats {
     std::string frame_gen_note;   // why frame gen is inactive, if it is
     bool cleanup_active = false;  // VFX denoise / deblur at the video's own size (instead of upscaling)
     std::string cleanup_note;     // why clean-up is inactive, if it was asked for
+    bool enhance_active = false;  // DLSS 5 is running on the frames
+    std::string enhance_note;     // DLSS 5 status: "starting ...", or why it isn't running
 
     // Rates
     double source_fps = 0;

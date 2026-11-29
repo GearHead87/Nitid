@@ -259,11 +259,13 @@ void RenderAhead::fill_stats(Stats& s) const
     s.upscaler_note = p.upscaler_note, s.frame_gen_note = p.frame_gen_note;
     s.upscaler_mode = p.upscaler_mode;
     s.cleanup_active = p.cleanup_active, s.cleanup_note = p.cleanup_note;
+    s.enhance_active = p.enhance_active, s.enhance_note = p.enhance_note;
     s.source_frames = p.source_frames, s.skipped_frames = p.skipped_frames;
     s.generated_frames = p.generated_frames, s.scene_cuts = p.scene_cuts;
     s.avg.decode_ms = p.avg.decode_ms, s.avg.upload_ms = p.avg.upload_ms;
     s.avg.upscale_ms = p.avg.upscale_ms, s.avg.frame_gen_ms = p.avg.frame_gen_ms;
     s.avg.motion_ms = p.avg.motion_ms;
+    s.avg.enhance_ms = p.avg.enhance_ms, s.avg.enhance_gpu_ms = p.avg.enhance_gpu_ms;
     s.late_frames = late_;
     s.frame_gen_multiplier = multiplier(p);
     s.frame_gen_max_multiplier = p.frame_gen_max_multiplier;

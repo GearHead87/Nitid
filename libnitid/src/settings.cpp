@@ -1,5 +1,7 @@
 #include <nitid/settings.hpp>
 
+#include <cmath>
+
 namespace nitid {
 
 std::string_view to_string(Upscaler u) noexcept
@@ -84,6 +86,34 @@ std::string_view to_string(DlssFrameGenMode m) noexcept
         case DlssFrameGenMode::Lite: return "lite";
     }
     return "?";
+}
+
+std::string_view to_string(Enhance e) noexcept
+{
+    switch (e) {
+        case Enhance::Off: return "off";
+        case Enhance::Dlss5: return "DLSS 5";
+    }
+    return "?";
+}
+
+std::string_view to_string(Dlss5Style st) noexcept
+{
+    switch (st) {
+        case Dlss5Style::Default: return "default";
+        case Dlss5Style::Natural: return "natural";
+        case Dlss5Style::Cinematic: return "cinematic";
+    }
+    return "?";
+}
+
+std::string enhance_name(const Settings& s)
+{
+    if (s.enhance == Enhance::Off) return "off";
+    std::string n = "DLSS 5";
+    if (s.dlss5_style != Dlss5Style::Default) n += " " + std::string(to_string(s.dlss5_style));
+    if (s.dlss5_intensity < 0.995f) n += " " + std::to_string(int(std::lround(s.dlss5_intensity * 100))) + "%";
+    return n;
 }
 
 std::string frame_gen_name(const Settings& s)
@@ -191,6 +221,28 @@ bool parse_cleanup(std::string_view name, Settings& s) noexcept
     }
     s.cleanup = c;
     s.cleanup_strength = q;
+    return true;
+}
+
+bool parse_enhance(std::string_view name, Settings& s) noexcept
+{
+    if (name == "off") {
+        s.enhance = Enhance::Off;
+        return true;
+    }
+    if (!name.starts_with("dlss5")) return false;
+    auto rest = name.substr(5);
+    Dlss5Style st = Dlss5Style::Default;
+    if (!rest.empty()) {
+        if (rest[0] != '-') return false;
+        rest = rest.substr(1);
+        bool ok = false;
+        for (auto v : {Dlss5Style::Default, Dlss5Style::Natural, Dlss5Style::Cinematic})
+            if (rest == to_string(v)) st = v, ok = true;
+        if (!ok) return false;
+    }
+    s.enhance = Enhance::Dlss5;
+    s.dlss5_style = st;
     return true;
 }
 

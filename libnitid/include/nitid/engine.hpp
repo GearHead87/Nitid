@@ -22,6 +22,9 @@ struct EngineOptions {
     // Folder with the NVIDIA VFX runtime (libVideoFX.so and friends). Empty: $NITID_VFX_DIR, then the
     // folder configured at build time. If none works, AI effects are reported as unavailable.
     std::string vfx_runtime_dir;
+    // Proton for DLSS 5 (Settings::enhance): a folder name from Steam ("GE-Proton11-12", "Proton 11.0") or a path.
+    // Empty: $NITID_PROTON, then the best one found (newest GE-Proton, then newest Proton).
+    std::string proton;
 };
 
 // What this machine can do. Filled in by Engine::create().
@@ -41,6 +44,13 @@ struct Capabilities {
     bool dlss_frame_gen = false;  // DLSS Frame Generation (RTX 40 and newer)
     int dlss_max_multiplier = 0;  // DLSS frame generation: 2 (RTX 40) .. 6 (RTX 50)
     bool optical_flow = false;    // hardware optical flow (motion for DLSS)
+
+    // DLSS 5 (DLSS Neural Rendering, Settings::enhance): runs in a helper under Proton. "Available" means all its
+    // pieces were found (the helper, nvngx_dlssnr.dll, a Proton); whether it starts shows in Stats::enhance_note.
+    bool dlss5 = false;
+    std::string dlss5_error;   // why DLSS 5 is unavailable, if it is
+    std::string dlss5_proton;  // the Proton it will use, e.g. "GE-Proton11-12 (GE-Proton11-12)"
+    std::vector<std::string> protons;  // every Proton found, best first
 };
 
 // The Nitid engine: input -> AI upscaling -> AI frame generation -> window or CPU buffer.
@@ -72,6 +82,11 @@ public:
     const Settings& settings() const noexcept;
     Stats stats() const;
     void reset_stats();
+
+    // Waits (up to timeout_s) until effects that start in the background are running: DLSS 5's helper. Returns false
+    // if one failed or is still starting (Stats::enhance_note says why). Headless use: call before rendering, so the
+    // first frames are not left unprocessed. (Window output doesn't need it: frames show unprocessed meanwhile.)
+    bool wait_for_effects(double timeout_s = 120);
 
     void set_paused(bool paused);
     bool paused() const noexcept;

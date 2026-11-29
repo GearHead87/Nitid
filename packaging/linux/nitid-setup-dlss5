@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# nitid-setup-dlss5: install NVIDIA's DLSS Neural Rendering DLL (nvngx_dlssnr.dll) for Nitid's DLSS 5 effect.
+#
+# NVIDIA has not released DLSS 5 publicly or for Linux. Nitid runs the Windows DLL in a small helper under Proton
+# (from Steam). Nitid does not include or download the DLL: you supply a copy you have the right to use, and this
+# script checks it and puts it where Nitid looks.
+#
+#   nitid-setup-dlss5 /path/to/nvngx_dlssnr.dll   install it for this user (~/.local/share/nitid/dlss5)
+#   nitid-setup-dlss5 --status                    show what is installed
+#   nitid-setup-dlss5 --uninstall                 remove it
+#
+# DLSS 5 also needs a Proton in Steam (Proton 10 or newer, or GE-Proton); Nitid picks the newest, or use
+# `nitid --proton NAME`. Check with: nitid-cli info
+set -euo pipefail
+
+# Copies Nitid was tested with (sha256  description).
+KNOWN=(
+  "8270b350cd82de5ce89806872cdd6b6a9249b80836b91bbeb3573470744cc206  310.8.0 (tested with Nitid 0.6, spikes S11/S12)"
+)
+
+dest="${XDG_DATA_HOME:-$HOME/.local/share}/nitid/dlss5"
+target="$dest/nvngx_dlssnr.dll"
+
+describe() {  # describe <sha256>
+  for k in "${KNOWN[@]}"; do
+    read -r sum desc <<<"$k"
+    [ "$sum" = "$1" ] && { echo "$desc"; return 0; }
+  done
+  return 1
+}
+
+case "${1:-}" in
+  ""|-h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  --uninstall) rm -rf "$dest"; echo "removed $dest"; exit 0 ;;
+  --status)
+    if [ -f "$target" ]; then
+      sum=$(sha256sum "$target" | cut -d' ' -f1)
+      echo "installed: $target"
+      echo "sha256:    $sum ($(describe "$sum" || echo "not a copy Nitid was tested with"))"
+    else
+      echo "not installed (nitid-setup-dlss5 /path/to/nvngx_dlssnr.dll)"
+    fi
+    exit 0 ;;
+  -*) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
+esac
+
+src="$1"
+[ -f "$src" ] || { echo "no such file: $src" >&2; exit 1; }
+# A 64-bit Windows DLL with NGX's Vulkan functions (Nitid's helper uses those).
+[ "$(head -c 2 "$src")" = "MZ" ] || { echo "$src is not a Windows DLL" >&2; exit 1; }
+grep -qa "NVSDK_NGX_VULKAN_CreateFeature" "$src" || { echo "$src has no NGX Vulkan functions (not nvngx_dlssnr.dll?)" >&2; exit 1; }
+grep -qa "DLSSNR" "$src" || { echo "$src does not look like DLSS Neural Rendering (nvngx_dlssnr.dll)" >&2; exit 1; }
+
+sum=$(sha256sum "$src" | cut -d' ' -f1)
+if desc=$(describe "$sum"); then
+  echo "nvngx_dlssnr.dll $desc"
+else
+  echo "warning: this copy (sha256 $sum) is not one Nitid was tested with; it may still work"
+fi
+mkdir -p "$dest"
+cp "$src" "$target.tmp"
+mv "$target.tmp" "$target"
+echo "installed into $target"
+echo "check with: nitid-cli info   (then: nitid --enhance dlss5 <video>, or the E key while playing)"

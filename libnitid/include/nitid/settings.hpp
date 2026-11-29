@@ -49,6 +49,16 @@ enum class DlssFrameGenMode : std::uint8_t {
 // VFX Video Frame Generation modes (values match the SDK's Mode).
 enum class FrameGenQuality : std::uint8_t { Low = 0, Medium = 1, High = 2 };
 
+// A look applied to every real frame after upscaling (before frame generation).
+enum class Enhance : std::uint8_t {
+    Off,
+    Dlss5,  // NVIDIA DLSS Neural Rendering ("DLSS 5"): re-renders lighting, skin and materials. Runs NVIDIA's Windows
+            // DLL in a helper under Proton (Steam); needs nvngx_dlssnr.dll (nitid-setup-dlss5). Same size in and out.
+};
+
+// DLSS 5 looks.
+enum class Dlss5Style : std::uint8_t { Default = 0, Natural = 1, Cinematic = 2 };
+
 // Live input (screen capture): how frames are shown.
 enum class LiveMode : std::uint8_t {
     LowLatency,  // the newest captured frame, as soon as it is ready (frame generation not used)
@@ -74,6 +84,11 @@ struct Settings {
     // the display refresh (e.g. 24 fps at 165 Hz: 6x).
     int frame_gen_multiplier = 0;
 
+    Enhance enhance = Enhance::Off;
+    Dlss5Style dlss5_style = Dlss5Style::Default;
+    // DLSS 5 strength, 0 (none) to 1 (the model's full effect).
+    float dlss5_intensity = 1.0f;
+
     // Nitid's own scene-cut detector. On a cut, frame generation holds the old shot instead of morphing
     // between two unrelated pictures. (The SDK's automatic detection is always off: see spike V3.)
     bool scene_cut_detection = true;
@@ -96,6 +111,10 @@ NITID_EXPORT std::string_view to_string(LiveMode) noexcept;
 NITID_EXPORT std::string_view to_string(FrameGenQuality) noexcept;
 NITID_EXPORT std::string_view to_string(DlssPreset) noexcept;
 NITID_EXPORT std::string_view to_string(DlssFrameGenMode) noexcept;
+NITID_EXPORT std::string_view to_string(Enhance) noexcept;
+NITID_EXPORT std::string_view to_string(Dlss5Style) noexcept;
+// Short description of the chosen look, e.g. "off", "DLSS 5", "DLSS 5 natural 50%".
+NITID_EXPORT std::string enhance_name(const Settings& s);
 // Short description of the chosen frame generation, e.g. "VFX medium", "DLSS", "DLSS lite", "off".
 NITID_EXPORT std::string frame_gen_name(const Settings& s);
 
@@ -111,5 +130,7 @@ NITID_EXPORT bool parse_upscaling(std::string_view name, Settings& s) noexcept;
 NITID_EXPORT bool parse_frame_gen(std::string_view name, Settings& s) noexcept;
 //   clean-up:         "off", "denoise", "deblur", optionally with a strength: "denoise-high", "deblur-low"
 NITID_EXPORT bool parse_cleanup(std::string_view name, Settings& s) noexcept;
+//   enhance:          "off", "dlss5", "dlss5-natural", "dlss5-cinematic" (the default style: "dlss5" or "dlss5-default")
+NITID_EXPORT bool parse_enhance(std::string_view name, Settings& s) noexcept;
 
 } // namespace nitid

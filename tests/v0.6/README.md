@@ -1,0 +1,9 @@
+# Nitid 0.6 tests
+
+Tests of 0.6 (DLSS 5: DLSS Neural Rendering through a Windows helper under Proton; spikes S10–S12). One folder per test,
+each with `run.sh`, `NOTES.md` and the dated output. Helpers: [common.sh](common.sh) (the 0.1 helpers, plus where the
+DLL is). NVIDIA's `nvngx_dlssnr.dll` is needed and never committed (`nitid-setup-dlss5 <file>`).
+
+| Step | Question | Result | Date | Notes |
+|---|---|---|---|---|
+| 01 | DLSS 5 in Nitid: helper starts, frames go through, cost, missing pieces, cleanup? | ✅ | 2026-11-29 | [01-dlss5-helper](01-dlss5-helper/NOTES.md): ready in 0.6–0.9 s (background); 4.8 ms per 1080p frame, 15.2 ms at 4K; output deterministic; missing DLL / Proton / helper reported; 1–2 missed refreshes at start; no leftovers |

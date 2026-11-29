@@ -251,6 +251,31 @@ void PlayerUi::settings_panel(nitid::Engine& e, nitid::Settings& s, const nitid:
         else dim_text(std::format("Not running: {}", st.cleanup_note));
     }
 
+    ImGui::SeparatorText("Enhance (after upscaling)");
+    static const std::pair<Enhance, const char*> en[] = {{Enhance::Off, "Off"}, {Enhance::Dlss5, "DLSS 5 (neural rendering)"}};
+    const bool en_ok[] = {true, caps.dlss5};
+    choice("Enhance", s.enhance, en, en_ok);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip(caps.dlss5 ? "DLSS 5 re-renders lighting, skin and materials. Runs NVIDIA's Windows DLL under Proton (%s).\nKey: E"
+                                     : "DLSS 5: %s",
+                          caps.dlss5 ? caps.dlss5_proton.c_str() : caps.dlss5_error.c_str());
+    if (s.enhance == Enhance::Dlss5) {
+        static const std::pair<Dlss5Style, const char*> sty[] = {
+            {Dlss5Style::Default, "Default"}, {Dlss5Style::Natural, "Natural"}, {Dlss5Style::Cinematic, "Cinematic"}};
+        choice("Style##dlss5", s.dlss5_style, sty);
+        // Applied when the slider is released: every change re-creates the effect (~0.1 s).
+        static float dragging = -1;
+        float pct = dragging >= 0 ? dragging : s.dlss5_intensity * 100;
+        ImGui::SliderFloat("Intensity##dlss5", &pct, 0.0f, 100.0f, "%.0f%%");
+        if (ImGui::IsItemDeactivatedAfterEdit()) s.dlss5_intensity = std::round(pct) / 100, dragging = -1;
+        else dragging = ImGui::IsItemActive() ? pct : -1;
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("How strongly DLSS 5 changes the picture. Keys: [ and ]");
+        if (st.enhance_active)
+            dim_text(std::format("{}x{}, {:.2f} ms per frame (DLSS 5 {:.2f} ms on the GPU)", st.work_width, st.work_height,
+                                 st.avg.enhance_ms, st.avg.enhance_gpu_ms));
+        else dim_text(st.enhance_note.empty() ? std::string("Not running") : st.enhance_note);
+    }
+
     ImGui::SeparatorText("Frame generation");
     static const std::pair<FrameGen, const char*> kinds[] = {
         {FrameGen::VfxFrameGen, "VFX (NVIDIA video AI)"}, {FrameGen::DlssFrameGen, "DLSS (NVIDIA)"}, {FrameGen::Off, "Off"}};

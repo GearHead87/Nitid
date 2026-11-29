@@ -21,7 +21,6 @@
 namespace {
 
 NitidDlss5Shared* g_sh;
-std::string g_note;  // why the gpu transport was not used (shown in the "ready" line)
 
 void status(const char* fmt, auto... a)
 {
@@ -56,7 +55,6 @@ void status(const char* fmt, auto... a)
 #define DECL(f) PFN_##f f;
 VK_FUNCS(DECL)
 DEV_FUNCS(DECL)
-PFN_vkGetMemoryWin32HandleKHR p_get_win32_handle;
 PFN_vkGetMemoryHostPointerPropertiesEXT p_host_ptr_props;
 
 void check(VkResult r, const char* what)
@@ -72,7 +70,7 @@ struct Gpu {
     VkQueue queue{};
     VkPhysicalDeviceMemoryProperties mem{};
     float ts_period = 1;
-    bool win32_memory = false, host_memory = false;
+    bool host_memory = false;
     VkDeviceSize host_align = 4096;
 } g;
 
@@ -131,8 +129,6 @@ void make_device()
         if (!has_ext(exts, e)) fail("the GPU driver lacks %s (needed by DLSS)", e);
         on.push_back(e);
     }
-    if ((g.win32_memory = has_ext(exts, VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME)))
-        on.push_back(VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME);
     if ((g.host_memory = has_ext(exts, VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME))) {
         on.push_back(VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME);
         VkPhysicalDeviceExternalMemoryHostPropertiesEXT hp{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_MEMORY_HOST_PROPERTIES_EXT};
@@ -163,7 +159,6 @@ void make_device()
     check(vkCreateDevice(g.pd, &dci, nullptr, &g.dev), "vkCreateDevice");
 #define LOAD_D(f) f = reinterpret_cast<PFN_##f>(vkGetDeviceProcAddr(g.dev, #f));
     DEV_FUNCS(LOAD_D)
-    p_get_win32_handle = reinterpret_cast<PFN_vkGetMemoryWin32HandleKHR>(vkGetDeviceProcAddr(g.dev, "vkGetMemoryWin32HandleKHR"));
     p_host_ptr_props = reinterpret_cast<PFN_vkGetMemoryHostPointerPropertiesEXT>(
         vkGetDeviceProcAddr(g.dev, "vkGetMemoryHostPointerPropertiesEXT"));
     vkGetDeviceQueue(g.dev, g.family, 0, &g.queue);
@@ -233,45 +228,7 @@ VkBuffer new_buffer(VkDeviceSize size, const void* next = nullptr)
     return b;
 }
 
-// gpu transport: a device-local buffer whose memory Nitid can map too. Returns false if it can't be exported.
-using HandleToFd = long(__cdecl*)(HANDLE, unsigned, int*, unsigned*);
-bool make_exported(VkDeviceSize size, Buffer& out, int& fd)
-{
-    if (!g.win32_memory || !p_get_win32_handle) return g_note = "no VK_KHR_external_memory_win32", false;
-    auto handle_to_fd = reinterpret_cast<HandleToFd>(
-        reinterpret_cast<void*>(GetProcAddress(GetModuleHandleA("ntdll.dll"), "wine_server_handle_to_fd")));
-    if (!handle_to_fd) return g_note = "not running under Wine/Proton", false;
-    VkExternalMemoryBufferCreateInfo ext{VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO};
-    ext.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT;
-    out.buf = new_buffer(size, &ext);
-    VkMemoryRequirements mr;
-    vkGetBufferMemoryRequirements(g.dev, out.buf, &mr);
-    VkMemoryDedicatedAllocateInfo ded{VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO};
-    ded.buffer = out.buf;
-    VkExportMemoryAllocateInfo exp{VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO, &ded};
-    exp.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT;
-    VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &exp};
-    ai.allocationSize = mr.size;
-    ai.memoryTypeIndex = mem_type(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    if (vkAllocateMemory(g.dev, &ai, nullptr, &out.mem) != VK_SUCCESS) return g_note = "exportable memory: allocation failed", false;
-    vkBindBufferMemory(g.dev, out.buf, out.mem, 0);
-    VkMemoryGetWin32HandleInfoKHR hi{VK_STRUCTURE_TYPE_MEMORY_GET_WIN32_HANDLE_INFO_KHR};
-    hi.memory = out.mem;
-    hi.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT;
-    HANDLE h = nullptr;
-    VkResult r = p_get_win32_handle(g.dev, &hi, &h);
-    if (r != VK_SUCCESS || !h) return g_note = "vkGetMemoryWin32HandleKHR failed (" + std::to_string(int(r)) + ")", false;
-    unsigned options = 0;
-    long st = handle_to_fd(h, 0, &fd, &options);
-    if (st != 0 || fd < 0) {
-        char buf[96];
-        std::snprintf(buf, sizeof buf, "wine_server_handle_to_fd failed (status 0x%lx)", st);
-        return g_note = buf, false;
-    }
-    return true;
-}
-
-// host transport: the shared file's frame area as a GPU buffer (no CPU copy), or host-visible staging plus memcpy.
+// The shared file's frame area as a GPU buffer (no CPU copy), or else host-visible staging plus memcpy.
 bool import_host(void* ptr, VkDeviceSize size, Buffer& out)
 {
     if (!g.host_memory || !p_host_ptr_props) return false;
@@ -399,35 +356,13 @@ int main(int argc, char** argv)
     unsigned r = caller_init(widen(argv[3]).c_str(), g.inst, g.pd, g.dev);
     if (r != 1) fail("DLSS NR initialisation failed (NGX 0x%08X)", r);
 
-    // ---- frame transport ------------------------------------------------------------------------------------------------
-    Buffer in_buf, out_buf, staging;
-    bool staged = false;
-    sh.transport = 0;
-    if (sh.want_transport == NITID_DLSS5_GPU) {
-        int in_fd = -1, out_fd = -1;
-        if (make_exported(frame_bytes, in_buf, in_fd) && make_exported(frame_bytes, out_buf, out_fd)) {
-            sh.in_fd = in_fd;
-            sh.out_fd = out_fd;
-            sh.buffer_size = frame_bytes;
-            sh.buffers_gen = 1;
-            sh.transport = NITID_DLSS5_GPU;
-        } else {
-            in_buf = out_buf = {};  // (leaks the half-made buffer: one-off, at start)
-        }
-    }
-    if (!sh.transport) {
-        if (sh.file_size < NITID_DLSS5_FRAME_OFFSET + 2 * frame_bytes) fail("shared file too small for host transport");
-        uint8_t* frames = base + NITID_DLSS5_FRAME_OFFSET;
-        if (import_host(frames, 2 * frame_bytes, in_buf)) {
-            out_buf = in_buf;  // one buffer over both frames; the output is at +frame_bytes
-        } else {
-            staging = make_staging(2 * frame_bytes);
-            in_buf = out_buf = staging;
-            staged = true;
-        }
-        sh.transport = NITID_DLSS5_HOST;
-    }
-    const VkDeviceSize out_offset = sh.transport == NITID_DLSS5_HOST ? frame_bytes : 0;
+    // ---- frames: the shared file's frame area, read and written by the GPU directly if possible ------------------
+    if (sh.file_size < NITID_DLSS5_FRAME_OFFSET + 2 * frame_bytes) fail("shared file too small");
+    uint8_t* frames = base + NITID_DLSS5_FRAME_OFFSET;
+    Buffer io, staging;
+    const bool staged = !import_host(frames, 2 * frame_bytes, io);
+    if (staged) io = staging = make_staging(2 * frame_bytes);
+    sh.host_import = !staged;
 
     VkCommandPoolCreateInfo pci{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
     pci.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
@@ -463,11 +398,7 @@ int main(int argc, char** argv)
         vkResetFences(g.dev, 1, &fence);
     };
 
-    const char* how = sh.transport == NITID_DLSS5_GPU ? "shared GPU memory" : staged ? "shared file + copy" : "shared file";
-    if (sh.want_transport == NITID_DLSS5_GPU && sh.transport != NITID_DLSS5_GPU)
-        status("ready: %s, %s (shared GPU memory not available: %s)", sh.gpu_name, how, g_note.c_str());
-    else
-        status("ready: %s, %s", sh.gpu_name, how);
+    status("ready: %s%s", sh.gpu_name, staged ? " (frames copied through staging memory)" : "");
     MemoryBarrier();
     sh.state = NITID_DLSS5_READY;
 
@@ -526,22 +457,21 @@ int main(int argc, char** argv)
                 }
             }
             if (r == 1) {
-                uint8_t* frames = base + NITID_DLSS5_FRAME_OFFSET;
                 if (staged) std::memcpy(staging.map, frames, bytes);
                 begin();
                 vkCmdResetQueryPool(cb, qp, 0, 2);
                 VkBufferImageCopy c{};
                 c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
                 c.imageExtent = {w, h, 1};
-                vkCmdCopyBufferToImage(cb, in_buf.buf, color.c.image, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+                vkCmdCopyBufferToImage(cb, io.buf, color.c.image, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
                 barrier(cb, color.c.image, VK_IMAGE_LAYOUT_GENERAL);
                 vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, qp, 0);
                 CallerEval e{color.c, output.c, motion.c, sh.reset};
                 r = caller_evaluate(cb, &e);
                 vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, qp, 1);
                 barrier(cb, output.c.image, VK_IMAGE_LAYOUT_GENERAL);
-                c.bufferOffset = out_offset;
-                vkCmdCopyImageToBuffer(cb, output.c.image, VK_IMAGE_LAYOUT_GENERAL, out_buf.buf, 1, &c);
+                c.bufferOffset = frame_bytes;  // the output frame follows the input
+                vkCmdCopyImageToBuffer(cb, output.c.image, VK_IMAGE_LAYOUT_GENERAL, io.buf, 1, &c);
                 submit();
                 if (staged) std::memcpy(frames + frame_bytes, staging.map + frame_bytes, bytes);
                 uint64_t ts[2] = {};

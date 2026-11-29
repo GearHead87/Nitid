@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <format>
 #include <print>
 
@@ -149,12 +150,15 @@ int App::run()
     nitid::EngineOptions eo;
     eo.instance_extensions.assign(exts, exts + n);
     eo.validation = opts_.validation;
+    eo.proton = opts_.proton;
     engine_ = nitid::Engine::create(eo);
     const auto& caps = engine_->capabilities();
     std::println("GPU {} (driver {}), VFX {}: upscaling {}, frame generation {}", caps.gpu_name, caps.driver_version,
                  caps.vfx_version.empty() ? "not found" : caps.vfx_version, caps.super_res ? "yes" : "no",
                  caps.frame_gen ? "yes" : "no");
     if (!caps.vfx_error.empty()) std::println("  VFX: {}", caps.vfx_error);
+    if (caps.dlss5) std::println("DLSS 5: available (Proton {})", caps.dlss5_proton);
+    else if (opts_.settings.enhance != nitid::Enhance::Off) std::println("DLSS 5: not available: {}", caps.dlss5_error);
 
     // Window: requested size, or 80% of the screen (re-shaped to the video once one is open).
     SDL_DisplayID display = SDL_GetPrimaryDisplay();
@@ -383,6 +387,18 @@ void App::handle(Action a)
         case Action::SwitchFrameGenKind:
             if (settings_.frame_gen == FrameGen::DlssFrameGen) settings_.frame_gen = FrameGen::VfxFrameGen;
             else if (engine_->capabilities().dlss_frame_gen) settings_.frame_gen = FrameGen::DlssFrameGen;
+            break;
+        case Action::ToggleEnhance:
+            settings_.enhance = settings_.enhance == Enhance::Off ? Enhance::Dlss5 : Enhance::Off;
+            break;
+        case Action::CycleEnhanceStyle:
+            settings_.dlss5_style = Dlss5Style((int(settings_.dlss5_style) + 1) % 3);
+            break;
+        case Action::EnhanceWeaker:
+            settings_.dlss5_intensity = std::max(0.0f, std::round(settings_.dlss5_intensity * 10 - 1) / 10);
+            break;
+        case Action::EnhanceStronger:
+            settings_.dlss5_intensity = std::min(1.0f, std::round(settings_.dlss5_intensity * 10 + 1) / 10);
             break;
         case Action::MultiplierMatchDisplay: settings_.frame_gen_multiplier = 0; break;
         case Action::Multiplier2: settings_.frame_gen_multiplier = 2; break;

@@ -25,6 +25,14 @@ std::string upscaler_text(const nitid::Settings& s, const nitid::Stats& st)
     return std::format("upscaling off ({})", st.upscaler_note);
 }
 
+std::string enhance_text(const nitid::Settings& s, const nitid::Stats& st)
+{
+    if (s.enhance == nitid::Enhance::Off) return "";
+    if (st.enhance_active)
+        return std::format(" | {} {:.2f} ms (GPU {:.2f})", nitid::enhance_name(s), st.avg.enhance_ms, st.avg.enhance_gpu_ms);
+    return std::format(" | {}", st.enhance_note.empty() ? "DLSS 5 not running" : st.enhance_note);
+}
+
 std::string frame_gen_text(const nitid::Settings& s, const nitid::Stats& st)
 {
     if (st.frame_gen_active)
@@ -38,9 +46,9 @@ std::string frame_gen_text(const nitid::Settings& s, const nitid::Stats& st)
 
 std::string window_title(const nitid::SourceInfo& src, const nitid::Settings& s, const nitid::Stats& st, bool paused)
 {
-    return std::format("Nitid - {}{} | {}x{} -> {}x{} | {} | {} | {:.0f} fps", paused ? "[paused] " : "", src.name,
+    return std::format("Nitid - {}{} | {}x{} -> {}x{} | {}{} | {} | {:.0f} fps", paused ? "[paused] " : "", src.name,
                        st.source_width, st.source_height, st.work_width, st.work_height, upscaler_text(s, st),
-                       frame_gen_text(s, st), st.output_fps);
+                       enhance_text(s, st), frame_gen_text(s, st), st.output_fps);
 }
 
 std::string audio_text(const nitid::Stats& st)
@@ -61,10 +69,11 @@ std::string live_text(const nitid::Settings& s, const nitid::Stats& st)
 
 std::string stats_line(const nitid::Settings& s, const nitid::Stats& st)
 {
-    return std::format("t={:.1f}s | {}x{}@{:.3f} -> {}x{} (window {}x{} @ {:.0f} Hz) | {} | {} | out {:.1f} fps | "
+    return std::format("t={:.1f}s | {}x{}@{:.3f} -> {}x{} (window {}x{} @ {:.0f} Hz) | {}{} | {} | out {:.1f} fps | "
                        "frames {} (generated {}) | skipped {} | late {} | missed refreshes {} | cuts {} | {}",
                        st.position_s, st.source_width, st.source_height, st.source_fps, st.work_width, st.work_height,
-                       st.output_width, st.output_height, st.display_hz, upscaler_text(s, st), frame_gen_text(s, st),
+                       st.output_width, st.output_height, st.display_hz, upscaler_text(s, st), enhance_text(s, st),
+                       frame_gen_text(s, st),
                        st.output_fps, st.output_frames, st.generated_frames, st.skipped_frames, st.late_frames,
                        st.missed_refreshes, st.scene_cuts, audio_text(st)) +
            live_text(s, st);
@@ -78,6 +87,7 @@ std::string stats_report(const nitid::SourceInfo& src, const nitid::Settings& s,
     r += std::format("Work:     {}x{}   Output: {}x{}   Display: {:.2f} Hz\n", st.work_width, st.work_height,
                      st.output_width, st.output_height, st.display_hz);
     r += std::format("Upscale:  {}\n", upscaler_text(s, st));
+    if (s.enhance != nitid::Enhance::Off) r += std::format("Enhance: {}\n", enhance_text(s, st).substr(2));
     r += std::format("FrameGen: {}   scene-cut detection {}\n", frame_gen_text(s, st), s.scene_cut_detection ? "on" : "off");
     r += std::format("Played:   {:.1f} s, {} output frames ({} generated), {} real frames shown, {} skipped, "
                      "{} scene cuts\n",

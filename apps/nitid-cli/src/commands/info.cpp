@@ -35,6 +35,13 @@ Runner add_info_command(CLI::App& app)
                 std::println("  frame gen     no (needs an RTX 40 / 50 GPU)");
         }
         std::println("Optical flow    {}", c.optical_flow ? "yes (VK_NV_optical_flow)" : "no");
+        if (c.dlss5) std::println("DLSS 5          available (neural rendering, helper under Proton {})", c.dlss5_proton);
+        else std::println("DLSS 5          not available: {}", c.dlss5_error);
+        if (!c.protons.empty()) {
+            std::string list;
+            for (const auto& p : c.protons) list += (list.empty() ? "" : ", ") + p;
+            std::println("Protons         {}", list);
+        }
         if (!file->empty()) {
             auto s = engine->open_file(*file);
             std::println("File            {}", s.name);

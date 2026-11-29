@@ -64,6 +64,23 @@ else()
                   "(scripts/fetch-sdks.sh downloads it, or set -DNITID_DLSS_SDK_DIR=...)")
 endif()
 
+# DLSS 5 helper (dlss5-helper/): a small Windows program that runs NVIDIA's DLSS Neural Rendering DLL under Proton,
+# built with MinGW (Ubuntu: g++-mingw-w64-x86-64-posix, Arch: mingw-w64-gcc). Without MinGW, developer machines can
+# build it in the release Docker image (-DNITID_DLSS5_HELPER_DOCKER=ON); otherwise Nitid builds without DLSS 5.
+find_program(NITID_MINGW_CXX NAMES x86_64-w64-mingw32-g++-posix x86_64-w64-mingw32-g++)
+option(NITID_DLSS5_HELPER_DOCKER "Build the DLSS 5 helper in the nitid-build Docker image (no MinGW installed)" OFF)
+if(NITID_MINGW_CXX OR NITID_DLSS5_HELPER_DOCKER)
+  set(NITID_HAVE_DLSS5_HELPER ON)
+  set(_h5_out ${CMAKE_CURRENT_BINARY_DIR}/dlss5)
+  set(NITID_DLSS5_DEV_HELPER_DIR "${_h5_out}" CACHE PATH
+      "Developer builds: folder with the DLSS 5 helper, searched last. Release builds set it empty")
+else()
+  set(NITID_HAVE_DLSS5_HELPER OFF)
+  set(NITID_DLSS5_DEV_HELPER_DIR "" CACHE PATH "Developer builds: folder with the DLSS 5 helper, searched last")
+  message(WARNING "MinGW not found: building without the DLSS 5 helper (install MinGW, or "
+                  "-DNITID_DLSS5_HELPER_DOCKER=ON to build it in the nitid-build Docker image)")
+endif()
+
 # --- CUDA kernels (PTX, embedded) ----------------------------------------------------
 #
 # Nitid's own kernels (GPU colour conversion) are compiled to PTX by nvcc and embedded as text; the driver
@@ -118,6 +135,10 @@ add_library(libnitid
   src/dlss/runtime.cpp
   src/dlss/super_res.cpp       # DLSS Super Resolution on video frames
   src/dlss/frame_gen.cpp       # DLSS Frame Generation on video frames
+  # dlss5: DLSS Neural Rendering through the Windows helper under Proton (dlss5-helper/)
+  src/dlss5/setup.cpp          # finds the helper, nvngx_dlssnr.dll and Steam's Protons
+  src/dlss5/client.cpp         # starts the helper, sends frames through it
+  src/dlss5/host.cpp           # the engine's helper, shared by pipelines
   # input: frame sources (files now; screen capture and capture cards later)
   src/input/ffmpeg_file_source.cpp
   src/input/scene_cut.cpp
@@ -157,6 +178,7 @@ target_compile_definitions(libnitid PRIVATE
   NITID_VFX_DEFAULT_DIR="${NITID_VFX_RUNTIME_DIR}"
   NITID_HAVE_KERNELS=${NITID_HAVE_KERNELS}
   NITID_DLSS_DEFAULT_DIR="${NITID_DLSS_RUNTIME_DIR}"
+  NITID_DLSS5_DEV_HELPER_DIR="${NITID_DLSS5_DEV_HELPER_DIR}"
 )
 if(NITID_HAVE_KERNELS)
   add_dependencies(libnitid nitid_kernels)
@@ -213,6 +235,21 @@ if(NITID_HAVE_DLSS_SDK)
                         Vulkan::Vulkan ${CMAKE_DL_LIBS} Threads::Threads)
   add_dependencies(libnitid nitid_dlss)  # built together, so a dev build always has a matching module
   install(TARGETS nitid_dlss LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
+endif()
+
+# --- DLSS 5 helper (nitid-dlss5-helper.exe + nvngx.dll) ------------------------------
+
+if(NITID_HAVE_DLSS5_HELPER)
+  set(_h5_dir ${CMAKE_CURRENT_SOURCE_DIR}/dlss5-helper)
+  set(_h5_files ${_h5_out}/nitid-dlss5-helper.exe ${_h5_out}/nvngx.dll)
+  add_custom_command(
+    OUTPUT ${_h5_files}
+    COMMAND ${CMAKE_COMMAND} -E env VULKAN_INCLUDE_DIR=${Vulkan_INCLUDE_DIR} ${_h5_dir}/build.sh ${_h5_out}
+    DEPENDS ${_h5_dir}/build.sh ${_h5_dir}/helper.cpp ${_h5_dir}/caller.cpp ${_h5_dir}/caller.h ${_h5_dir}/protocol.h
+    COMMENT "Building the DLSS 5 helper (Windows, MinGW)"
+    VERBATIM)
+  add_custom_target(nitid_dlss5_helper ALL DEPENDS ${_h5_files})
+  install(FILES ${_h5_files} DESTINATION ${CMAKE_INSTALL_LIBDIR}/nitid/dlss5)
 endif()
 
 # --- install + CMake package ---------------------------------------------------

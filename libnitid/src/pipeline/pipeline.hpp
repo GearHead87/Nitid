@@ -2,13 +2,15 @@
 
 // The processing chain, independent of where frames come from and where they go:
 //
-//   FrameSource --upload--> [upscaler: VFX VSR, DLSS, FSR 1 or NIS] --> two-frame ring (current, next) --> [VFX frame gen] --> output
+//   FrameSource --upload--> [upscaler: VFX VSR, DLSS, FSR 1 or NIS] --> [enhance: DLSS 5] --> two-frame ring
+//   (current, next) --> [frame gen: VFX or DLSS] --> output
 //
 // produce(position) returns a GPU pointer to the RGBA8 frame for that moment: a real frame, or one
 // generated between `current` and `next`. Callers (window presenter, headless runner) copy it out.
 #include "core/running_average.hpp"
 #include "dlss/frame_gen.hpp"
 #include "dlss/super_res.hpp"
+#include "dlss5/host.hpp"
 #include "gpu/cuda_context.hpp"
 #include "gpu/spatial_scaler.hpp"
 #include "input/frame_source.hpp"
@@ -41,6 +43,7 @@ struct GpuExtras {
     gpu::Kernels* kernels = nullptr;      // optical flow's luma / motion kernels
     const dlss::Runtime* dlss = nullptr;  // started DLSS runtime, or nullptr
     std::string dlss_note;                // why DLSS is unavailable, if it is
+    std::shared_ptr<dlss5::Host> dlss5;   // DLSS 5 (engine-wide helper), or nullptr
 };
 
 class Pipeline {
@@ -69,6 +72,8 @@ public:
     Size work_size() const { return work_; }
     // Changes whenever the frame buffers are reallocated (an Output from before is then invalid).
     uint64_t generation() const { return generation_; }
+    // Waits until DLSS 5's helper is ready (if DLSS 5 is on). False: it failed or is still starting.
+    bool wait_for_enhance(double timeout_s);
     void fill_stats(Stats& s) const;
     void reset_stats();
 
@@ -86,6 +91,7 @@ private:
     bool fetch_next(int64_t min_index);  // decode + upload one frame into slots_[next_]
     void upload(input::DecodedFrame& f, Slot& dst, bool cut);
     void allocate_ring();
+    void enhance(Slot& dst, bool cut);  // DLSS 5 on a real frame in the ring, in place
     template <class F> void timed(RunningAverage& avg, F&& fn);
     // DLSS-G: frame k of m between slots c and n (generating the pair's frames when needed).
     CUdeviceptr dlss_generated(const Slot& c, const Slot& n, int m, int k);
@@ -109,6 +115,11 @@ private:
     double live_interval_ = 0, last_arrival_ = 0;
     std::string sr_note_, fg_note_, cleanup_note_;
     bool cleanup_active_ = false;
+    bool enhance_on_ = false;         // DLSS 5 wanted and available (it may still be starting)
+    bool enhance_running_ = false;    // the last frame went through DLSS 5
+    bool enhance_reset_ = true;       // DLSS 5 history: start over with the next frame
+    std::string enhance_note_;
+    dlss5::Tuning enhance_tuning_;
 
     std::unique_ptr<vfx::SuperRes> sr_;
     std::unique_ptr<gpu::SpatialScaler> spatial_;
@@ -126,7 +137,7 @@ private:
     bool pending_cut_ = false;  // cut seen on a skipped frame, carried to the next uploaded one
 
     // Stats
-    RunningAverage decode_ms_, upload_ms_, upscale_ms_, frame_gen_ms_, motion_ms_;
+    RunningAverage decode_ms_, upload_ms_, upscale_ms_, frame_gen_ms_, motion_ms_, enhance_ms_, enhance_gpu_ms_;
     uint64_t source_frames_ = 0, skipped_ = 0, generated_ = 0, cuts_ = 0;
 };
 

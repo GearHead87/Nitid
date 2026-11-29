@@ -34,6 +34,9 @@ struct BenchOptions {
     float sharpness = 0.5f;
     double start = 0;
     std::string cleanup = "off";
+    std::string enhance = "off";
+    float enhance_intensity = 1.0f;
+    std::string proton;
 };
 
 int run(const BenchOptions& o)
@@ -46,8 +49,12 @@ int run(const BenchOptions& o)
     s.scene_cut_detection = o.scene_cuts;
     s.sharpness = o.sharpness;
     nitid::parse_cleanup(o.cleanup, s);
+    nitid::parse_enhance(o.enhance, s);
+    s.dlss5_intensity = o.enhance_intensity;
 
-    auto engine = nitid::Engine::create();
+    nitid::EngineOptions eo;
+    eo.proton = o.proton;
+    auto engine = nitid::Engine::create(eo);
     engine->set_settings(s);
     nitid::OpenOptions oo;
     oo.source_step = o.source_step;
@@ -61,6 +68,15 @@ int run(const BenchOptions& o)
     }
     engine->set_headless_output(bw, bh);
     if (o.start > 0) engine->seek(o.start);
+    if (s.enhance != nitid::Enhance::Off && !engine->capabilities().dlss5) {
+        std::println("DLSS 5    not available: {}", engine->capabilities().dlss5_error);
+    } else if (s.enhance != nitid::Enhance::Off) {
+        const auto tw = std::chrono::steady_clock::now();
+        const bool ok = engine->wait_for_effects();
+        const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - tw).count();
+        if (ok) std::println("DLSS 5    ready after {:.1f} s ({})", secs, engine->capabilities().dlss5_proton);
+        else std::println("DLSS 5    not running: {}", engine->stats().enhance_note);
+    }
     const uint32_t ow = engine->headless_width(), oh = engine->headless_height();
     const double out_fps = engine->headless_fps();
 
@@ -103,6 +119,8 @@ int run(const BenchOptions& o)
                  st.upscaler_mode.empty() ? std::string() : " (" + st.upscaler_mode + ")");
     std::println("| Clean-up | {} |", st.cleanup_active ? std::format("{} {}", nitid::to_string(s.cleanup), nitid::to_string(s.cleanup_strength))
                                                         : s.cleanup == nitid::Cleanup::Off ? std::string("off") : "not running (" + st.cleanup_note + ")");
+    if (s.enhance != nitid::Enhance::Off)
+        std::println("| Enhance | {} |", st.enhance_active ? nitid::enhance_name(s) : "not running (" + st.enhance_note + ")");
     std::println("| Frame generation | {} |",
                  st.frame_gen_active ? std::format("{} x{}", nitid::frame_gen_name(s),
                                                    st.frame_gen_max_multiplier > 0 ? std::clamp(o.multiplier, 2, st.frame_gen_max_multiplier) : o.multiplier)
@@ -116,6 +134,9 @@ int run(const BenchOptions& o)
     std::println("| Upload (per source frame) | {:.2f} ms |", st.avg.upload_ms);
     std::println("| Upscale / clean-up (per source frame) | {:.2f} ms |", st.avg.upscale_ms);
     if (st.avg.motion_ms > 0) std::println("| Motion vectors, optical flow (per source frame) | {:.2f} ms |", st.avg.motion_ms);
+    if (st.avg.enhance_ms > 0)
+        std::println("| DLSS 5 (per source frame, round trip) | {:.2f} ms (DLSS 5 on the GPU {:.2f} ms) |", st.avg.enhance_ms,
+                     st.avg.enhance_gpu_ms);
     std::println("| Frame gen (per generated frame) | {:.2f} ms |", st.avg.frame_gen_ms);
     std::println("| Copy to CPU (per output frame) | {} |", writer ? std::format("{:.2f} ms", st.avg.output_ms) : "not done (no --output)");
     if (writer) std::println("| Saved | {} |", o.output);
@@ -140,6 +161,11 @@ Runner add_bench_command(CLI::App& app)
     cmd->add_option("--cleanup", o->cleanup, "Same-size VFX clean-up when not upscaling: off, denoise[-low|-medium|-high|-ultra], deblur[-...]")
         ->check([](const std::string& v) { nitid::Settings t; return nitid::parse_cleanup(v, t) ? std::string() : "unknown clean-up " + v; })
         ->capture_default_str();
+    cmd->add_option("--enhance", o->enhance, "DLSS 5 (neural rendering, under Proton): off, dlss5, dlss5-natural, dlss5-cinematic")
+        ->check(CLI::IsMember({"off", "dlss5", "dlss5-default", "dlss5-natural", "dlss5-cinematic"}))
+        ->capture_default_str();
+    cmd->add_option("--enhance-intensity", o->enhance_intensity, "DLSS 5 strength, 0 to 1")->check(CLI::Range(0.0f, 1.0f));
+    cmd->add_option("--proton", o->proton, "DLSS 5: Proton from Steam (e.g. GE-Proton11-12) or its folder");
     cmd->add_option("--sharpness", o->sharpness, "FSR / NIS sharpening, 0 to 1")->check(CLI::Range(0.0f, 1.0f))->capture_default_str();
     cmd->add_option("--multiplier", o->multiplier, "Frame gen multiplier (2-8)")->check(CLI::Range(2, 8))->capture_default_str();
     cmd->add_option("--size", o->size, "Output box WxH (upscaling fits the video into it)");
