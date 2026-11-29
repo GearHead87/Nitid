@@ -1,6 +1,11 @@
 #include <nitid/settings.hpp>
 
+#include <algorithm>
+#include <charconv>
 #include <cmath>
+#include <cstdio>
+#include <utility>
+#include <vector>
 
 namespace nitid {
 
@@ -117,13 +122,142 @@ std::string_view to_string(Dlss5Placement p) noexcept
     return "?";
 }
 
+bool Dlss5Layer::tuned() const
+{
+    Dlss5Layer d;
+    d.enabled = enabled, d.style = style, d.intensity = intensity;
+    return !(*this == d);
+}
+
+int dlss5_active_layers(const Settings& s) noexcept
+{
+    int n = 0;
+    for (int i = 0; i < std::clamp(s.dlss5_layer_count, 1, kMaxDlss5Layers); ++i) n += s.dlss5_layers[size_t(i)].enabled;
+    return n;
+}
+
+std::string dlss5_layer_name(const Dlss5Layer& l)
+{
+    std::string n;
+    auto add = [&](std::string_view part) { n += (n.empty() ? "" : " ") + std::string(part); };
+    if (l.style != Dlss5Style::Default) add(to_string(l.style));
+    if (l.intensity < 0.995f) add(std::to_string(int(std::lround(l.intensity * 100))) + "%");
+    if (l.tuned()) add("tuned");
+    return n.empty() ? "default" : n;
+}
+
 std::string enhance_name(const Settings& s)
 {
     if (s.enhance == Enhance::Off) return "off";
-    std::string n = "DLSS 5";
-    if (s.dlss5_style != Dlss5Style::Default) n += " " + std::string(to_string(s.dlss5_style));
-    if (s.dlss5_intensity < 0.995f) n += " " + std::to_string(int(std::lround(s.dlss5_intensity * 100))) + "%";
-    return n;
+    std::vector<std::string> parts;
+    for (int i = 0; i < std::clamp(s.dlss5_layer_count, 1, kMaxDlss5Layers); ++i)
+        if (s.dlss5_layers[size_t(i)].enabled) parts.push_back(dlss5_layer_name(s.dlss5_layers[size_t(i)]));
+    if (parts.empty()) return "DLSS 5 (all layers off)";
+    if (parts.size() == 1) return parts[0] == "default" ? "DLSS 5" : "DLSS 5 " + parts[0];
+    std::string n = "DLSS 5 x" + std::to_string(parts.size()) + " (";
+    for (size_t i = 0; i < parts.size(); ++i) n += (i ? " + " : "") + parts[i];
+    return n + ")";
+}
+
+namespace {
+
+std::string number(float v)
+{
+    char b[32];
+    std::snprintf(b, sizeof b, "%.3g", double(v));
+    return b;
+}
+
+} // namespace
+
+std::string dlss5_layer_spec(const Dlss5Layer& l)
+{
+    const Dlss5Layer d;
+    std::string out;
+    auto add = [&](const std::string& kv) { out += (out.empty() ? "" : ",") + kv; };
+    if (!l.enabled) add("off");
+    if (l.style != d.style) add("style=" + std::string(to_string(l.style)));
+    const std::pair<const char*, float Dlss5Layer::*> nums[] = {
+        {"intensity", &Dlss5Layer::intensity}, {"tone", &Dlss5Layer::local_tone}, {"structure", &Dlss5Layer::local_structure},
+        {"strength", &Dlss5Layer::strength},   {"light", &Dlss5Layer::light},     {"colour", &Dlss5Layer::colour}};
+    for (auto [k, m] : nums)
+        if (l.*m != d.*m) add(std::string(k) + "=" + number(l.*m));
+    if (l.skin >= 0) add("skin=" + number(l.skin));
+    return out.empty() ? "default" : out;
+}
+
+bool set_dlss5_layers(const std::vector<std::string>& specs, Settings& s, std::string* error)
+{
+    if (specs.empty() || specs.size() > size_t(kMaxDlss5Layers)) {
+        if (error) *error = "DLSS 5 takes 1 to " + std::to_string(kMaxDlss5Layers) + " layers";
+        return false;
+    }
+    std::array<Dlss5Layer, kMaxDlss5Layers> layers{};
+    for (size_t i = 0; i < specs.size(); ++i)
+        if (!parse_dlss5_layer(specs[i], layers[i])) {
+            if (error)
+                *error = "DLSS 5 layer " + std::to_string(i + 1) + ": can't read \"" + specs[i] +
+                         "\" (keys: style, intensity, tone, structure, skin, strength, light, colour, on/off)";
+            return false;
+        }
+    s.dlss5_layers = layers;
+    s.dlss5_layer_count = int(specs.size());
+    s.enhance = Enhance::Dlss5;
+    return true;
+}
+
+bool parse_dlss5_layer(std::string_view spec, Dlss5Layer& out) noexcept
+{
+    Dlss5Layer l;
+    if (spec == "default" || spec.empty()) {
+        out = l;
+        return true;
+    }
+    while (!spec.empty()) {
+        const size_t comma = spec.find(',');
+        std::string_view item = spec.substr(0, comma);
+        spec = comma == std::string_view::npos ? std::string_view() : spec.substr(comma + 1);
+        if (item == "on" || item == "off") {
+            l.enabled = item == "on";
+            continue;
+        }
+        const size_t eq = item.find('=');
+        if (eq == std::string_view::npos) return false;
+        const std::string_view k = item.substr(0, eq), v = item.substr(eq + 1);
+        if (k == "style") {
+            bool ok = false;
+            for (auto st : {Dlss5Style::Default, Dlss5Style::Natural, Dlss5Style::Cinematic})
+                if (v == to_string(st)) l.style = st, ok = true;
+            if (!ok) return false;
+            continue;
+        }
+        if (k == "skin" && v == "auto") {
+            l.skin = -1.0f;
+            continue;
+        }
+        float x = 0;
+        const auto [p, ec] = std::from_chars(v.data(), v.data() + v.size(), x);
+        if (ec != std::errc() || p != v.data() + v.size() || !std::isfinite(x)) return false;
+        struct Key {
+            std::string_view name;
+            float Dlss5Layer::*field;
+            float max;
+        };
+        static constexpr Key keys[] = {{"intensity", &Dlss5Layer::intensity, 1}, {"tone", &Dlss5Layer::local_tone, 1},
+                                       {"structure", &Dlss5Layer::local_structure, 1}, {"skin", &Dlss5Layer::skin, 2},
+                                       {"strength", &Dlss5Layer::strength, 2},    {"light", &Dlss5Layer::light, 2},
+                                       {"colour", &Dlss5Layer::colour, 2},        {"color", &Dlss5Layer::colour, 2}};
+        bool ok = false;
+        for (const auto& key : keys)
+            if (k == key.name) {
+                if (x < 0 || x > key.max) return false;
+                l.*key.field = x;
+                ok = true;
+            }
+        if (!ok) return false;
+    }
+    out = l;
+    return true;
 }
 
 std::string frame_gen_name(const Settings& s)
@@ -252,7 +386,7 @@ bool parse_enhance(std::string_view name, Settings& s) noexcept
         if (!ok) return false;
     }
     s.enhance = Enhance::Dlss5;
-    s.dlss5_style = st;
+    s.dlss5_layers[0].style = st;
     return true;
 }
 

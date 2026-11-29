@@ -224,14 +224,46 @@ void test_settings()
     CHECK(!parse_cleanup("denoise-max", s) && !parse_cleanup("sharpen", s) && !parse_cleanup("off-high", s));
     // DLSS 5 (enhance)
     CHECK(s.enhance == Enhance::Off && enhance_name(s) == "off");
-    CHECK(parse_enhance("dlss5", s) && s.enhance == Enhance::Dlss5 && s.dlss5_style == Dlss5Style::Default &&
+    CHECK(parse_enhance("dlss5", s) && s.enhance == Enhance::Dlss5 && s.dlss5_layers[0].style == Dlss5Style::Default &&
           enhance_name(s) == "DLSS 5");
-    CHECK(parse_enhance("dlss5-cinematic", s) && s.dlss5_style == Dlss5Style::Cinematic && enhance_name(s) == "DLSS 5 cinematic");
-    s.dlss5_intensity = 0.5f;
+    CHECK(parse_enhance("dlss5-cinematic", s) && s.dlss5_layers[0].style == Dlss5Style::Cinematic &&
+          enhance_name(s) == "DLSS 5 cinematic");
+    s.dlss5_layers[0].intensity = 0.5f;
     CHECK(parse_enhance("dlss5-natural", s) && enhance_name(s) == "DLSS 5 natural 50%");
-    CHECK(parse_enhance("dlss5-default", s) && s.dlss5_style == Dlss5Style::Default);
-    CHECK(parse_enhance("off", s) && s.enhance == Enhance::Off);
+    CHECK(parse_enhance("dlss5-default", s) && s.dlss5_layers[0].style == Dlss5Style::Default);
     CHECK(!parse_enhance("dlss5-vivid", s) && !parse_enhance("dlss5x", s) && !parse_enhance("dlss", s));
+    // DLSS 5 layers (0.7)
+    {
+        Dlss5Layer l;
+        CHECK(dlss5_layer_spec(l) == "default" && dlss5_layer_name(l) == "default" && !l.tuned());
+        CHECK(parse_dlss5_layer("style=natural,intensity=0.7,tone=0.5,structure=0.25,skin=1.5,strength=1.2,light=0,colour=0.5", l));
+        CHECK(l.style == Dlss5Style::Natural && l.intensity == 0.7f && l.local_tone == 0.5f && l.local_structure == 0.25f &&
+              l.skin == 1.5f && l.strength == 1.2f && l.light == 0.0f && l.colour == 0.5f && l.enabled && l.tuned());
+        CHECK(dlss5_layer_name(l) == "natural 70% tuned");
+        Dlss5Layer back;
+        CHECK(parse_dlss5_layer(dlss5_layer_spec(l), back) && back == l);  // the spec reads back the same
+        CHECK(parse_dlss5_layer("off,skin=0.5,skin=auto,color=2", l) && !l.enabled && l.skin < 0 && l.colour == 2.0f &&
+              l.style == Dlss5Style::Default);  // starts from the defaults
+        CHECK(dlss5_layer_spec(l) == "off,colour=2");
+        const Dlss5Layer before = l;
+        CHECK(!parse_dlss5_layer("intensity=1.5", l) && !parse_dlss5_layer("strength=-1", l) && !parse_dlss5_layer("glow=1", l) &&
+              !parse_dlss5_layer("style=vivid", l) && !parse_dlss5_layer("tone=x", l) && !parse_dlss5_layer("tone", l) &&
+              !parse_dlss5_layer("skin=3", l) && !parse_dlss5_layer("skin=-1", l));
+        CHECK(l == before);  // unchanged on failure
+        Settings t;
+        std::string err;
+        CHECK(set_dlss5_layers({"style=natural", "style=cinematic,intensity=0.7"}, t, &err) && t.enhance == Enhance::Dlss5 &&
+              t.dlss5_layer_count == 2 && dlss5_active_layers(t) == 2 && enhance_name(t) == "DLSS 5 x2 (natural + cinematic 70%)");
+        t.dlss5_layers[0].enabled = false;
+        CHECK(dlss5_active_layers(t) == 1 && enhance_name(t) == "DLSS 5 cinematic 70%");
+        t.dlss5_layers[1].enabled = false;
+        CHECK(dlss5_active_layers(t) == 0 && enhance_name(t) == "DLSS 5 (all layers off)");
+        const Settings t_before = t;
+        CHECK(!set_dlss5_layers({"a", "b"}, t, &err) && err.starts_with("DLSS 5 layer 1") && t == t_before);
+        CHECK(!set_dlss5_layers({"default", "default", "default", "default", "default"}, t, &err) && t == t_before);
+        CHECK(!set_dlss5_layers({}, t, &err));
+    }
+    CHECK(parse_enhance("off", s) && s.enhance == Enhance::Off);
     // NIS output is capped at 2x the source.
     CHECK((upscale_target({960, 540}, {3840, 2160}, 2.0) == Size{1920, 1080}));
     CHECK((upscale_target({960, 540}, {3840, 2160}) == Size{3840, 2160}));

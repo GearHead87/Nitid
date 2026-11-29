@@ -8,6 +8,7 @@
 #include <cfloat>
 #include <cmath>
 #include <format>
+#include <unordered_map>
 
 namespace nitid_app {
 
@@ -49,6 +50,70 @@ void dim_text(const std::string& s)
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
     ImGui::TextWrapped("%s", s.c_str());
     ImGui::PopStyleColor();
+}
+
+// A percentage slider that changes `v` only when released: every DLSS 5 change reconfigures the pipeline, and model
+// settings re-create the layer's effect (~0.1 s). Shows v * 100 %, between lo and hi.
+void release_slider(const char* label, float& v, float lo, float hi, const char* tip)
+{
+    static std::unordered_map<ImGuiID, float> dragging;
+    const ImGuiID id = ImGui::GetID(label);
+    auto it = dragging.find(id);
+    float pct = it != dragging.end() ? it->second : v * 100;
+    ImGui::SliderFloat(label, &pct, lo * 100, hi * 100, "%.0f%%");
+    if (ImGui::IsItemDeactivatedAfterEdit()) {
+        v = std::round(pct) / 100;
+        dragging.erase(id);
+    } else if (ImGui::IsItemActive()) {
+        dragging[id] = pct;
+    } else {
+        dragging.erase(id);
+    }
+    if (tip && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip);
+}
+
+// One DLSS 5 layer's controls. Returns false if the user asked to remove the layer.
+bool dlss5_layer_editor(nitid::Dlss5Layer& l, int index, int count, bool& copy)
+{
+    using namespace nitid;
+    bool keep = true;
+    ImGui::Checkbox("On##layer", &l.enabled);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Off: the layer is skipped but keeps its settings");
+    ImGui::SameLine();
+    if (count < kMaxDlss5Layers && ImGui::SmallButton("Copy")) copy = true;
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Add a layer after the last one with these settings");
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Reset")) l = Dlss5Layer{};
+    if (count > 1) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Remove")) keep = false;
+    }
+    static const std::pair<Dlss5Style, const char*> sty[] = {
+        {Dlss5Style::Default, "Default"}, {Dlss5Style::Natural, "Natural"}, {Dlss5Style::Cinematic, "Cinematic"}};
+    choice("Style##layer", l.style, sty);
+    if (index == 0 && ImGui::IsItemHovered()) ImGui::SetTooltip("Key: N (first layer)");
+    release_slider("Intensity##layer", l.intensity, 0, 1,
+                   index == 0 ? "How strongly the model changes the picture. Keys: [ and ] (first layer)"
+                              : "How strongly the model changes the picture");
+    if (ImGui::TreeNode("Model details")) {
+        release_slider("Local tone##layer", l.local_tone, 0, 1, "How much the model changes local light and shade (100% = its default)");
+        release_slider("Local structure##layer", l.local_structure, 0, 1,
+                       "How much the model changes local detail and texture (100% = its default)");
+        bool skin_follows = l.skin < 0;
+        if (ImGui::Checkbox("Skin: same as structure##layer", &skin_follows)) l.skin = skin_follows ? -1.0f : std::max(0.0f, l.local_structure);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("On: skin detail follows Local structure. Off: set it on its own");
+        if (!skin_follows) release_slider("Skin detail##layer", l.skin, 0, 2, "Skin structure the model adds (100% = its default)");
+        ImGui::TreePop();
+    }
+    if (ImGui::TreeNode("Mix (how much of the change is kept)")) {
+        release_slider("Strength##layer", l.strength, 0, 2,
+                       "How much of this layer's change is kept: 0% = as before the layer, 100% = as the model made it,\n"
+                       "more = stronger than the model");
+        release_slider("Brightness change##layer", l.light, 0, 2, "The light / shade part of the change (0% keeps the brightness as it was)");
+        release_slider("Colour change##layer", l.colour, 0, 2, "The colour part of the change (0% keeps the colours as they were)");
+        ImGui::TreePop();
+    }
+    return keep;
 }
 
 } // namespace
@@ -264,16 +329,35 @@ void PlayerUi::settings_panel(nitid::Engine& e, nitid::Settings& s, const nitid:
                                      : "DLSS 5: %s",
                           caps.dlss5 ? caps.dlss5_proton.c_str() : caps.dlss5_error.c_str());
     if (s.enhance == Enhance::Dlss5) {
-        static const std::pair<Dlss5Style, const char*> sty[] = {
-            {Dlss5Style::Default, "Default"}, {Dlss5Style::Natural, "Natural"}, {Dlss5Style::Cinematic, "Cinematic"}};
-        choice("Style##dlss5", s.dlss5_style, sty);
-        // Applied when the slider is released: every change re-creates the effect (~0.1 s).
-        static float dragging = -1;
-        float pct = dragging >= 0 ? dragging : s.dlss5_intensity * 100;
-        ImGui::SliderFloat("Intensity##dlss5", &pct, 0.0f, 100.0f, "%.0f%%");
-        if (ImGui::IsItemDeactivatedAfterEdit()) s.dlss5_intensity = std::round(pct) / 100, dragging = -1;
-        else dragging = ImGui::IsItemActive() ? pct : -1;
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("How strongly DLSS 5 changes the picture. Keys: [ and ]");
+        // Layers: each runs on the previous one's result. Tabs, plus "+" to add one (up to kMaxDlss5Layers).
+        int& count = s.dlss5_layer_count;
+        count = std::clamp(count, 1, kMaxDlss5Layers);
+        if (ImGui::BeginTabBar("##dlss5layers", ImGuiTabBarFlags_FittingPolicyScroll)) {
+            int remove = -1, copy_from = -1;
+            for (int i = 0; i < count; ++i) {
+                Dlss5Layer& l = s.dlss5_layers[size_t(i)];
+                const std::string tab = std::format("Layer {}{}###layer{}", i + 1, l.enabled ? "" : " (off)", i);
+                if (ImGui::BeginTabItem(tab.c_str())) {
+                    ImGui::PushID(i);
+                    bool copy = false;
+                    if (!dlss5_layer_editor(l, i, count, copy)) remove = i;
+                    if (copy) copy_from = i;
+                    ImGui::PopID();
+                    ImGui::EndTabItem();
+                }
+            }
+            if (count < kMaxDlss5Layers && ImGui::TabItemButton("+", ImGuiTabItemFlags_Trailing | ImGuiTabItemFlags_NoTooltip))
+                s.dlss5_layers[size_t(count++)] = Dlss5Layer{};
+            if (count < kMaxDlss5Layers && ImGui::IsItemHovered())
+                ImGui::SetTooltip("Add a layer: it runs on the result of the layers before it (each costs about as much as the first)");
+            if (copy_from >= 0 && count < kMaxDlss5Layers) s.dlss5_layers[size_t(count++)] = s.dlss5_layers[size_t(copy_from)];
+            if (remove >= 0) {
+                for (int i = remove; i + 1 < kMaxDlss5Layers; ++i) s.dlss5_layers[size_t(i)] = s.dlss5_layers[size_t(i + 1)];
+                s.dlss5_layers[kMaxDlss5Layers - 1] = Dlss5Layer{};
+                --count;
+            }
+            ImGui::EndTabBar();
+        }
         static const std::pair<Dlss5Placement, const char*> pl[] = {{Dlss5Placement::Auto, "Auto"},
                                                                     {Dlss5Placement::BeforeUpscale, "Before upscaling"},
                                                                     {Dlss5Placement::AfterUpscale, "After upscaling"}};
@@ -282,11 +366,19 @@ void PlayerUi::settings_panel(nitid::Engine& e, nitid::Settings& s, const nitid:
             ImGui::SetTooltip("After upscaling adds the most detail but costs more (4K: ~15 ms per frame).\n"
                               "Before upscaling is much cheaper (1080p video: ~5 ms) and looks close.\n"
                               "Auto: after up to 1440p, before above (and for screen capture).");
-        if (st.enhance_active)
-            dim_text(std::format("{}x{}{}, {:.2f} ms per frame (DLSS 5 {:.2f} ms on the GPU)",
+        if (st.enhance_active) {
+            std::string layers;
+            if (st.enhance_layers > 1)
+                for (int i = 0; i < s.dlss5_layer_count && i < kMaxDlss5Layers; ++i)
+                    if (s.dlss5_layers[size_t(i)].enabled)
+                        layers += std::format("{}layer {} {:.2f} ms", layers.empty() ? "; " : ", ", i + 1,
+                                              st.avg.enhance_layer_gpu_ms[size_t(i)]);
+            dim_text(std::format("{}x{}{}, {:.2f} ms per frame (DLSS 5 {:.2f} ms on the GPU{})",
                                  st.enhance_before_upscale ? st.source_width : st.work_width,
                                  st.enhance_before_upscale ? st.source_height : st.work_height,
-                                 st.enhance_before_upscale ? " (before upscaling)" : "", st.avg.enhance_ms, st.avg.enhance_gpu_ms));
+                                 st.enhance_before_upscale ? " (before upscaling)" : "", st.avg.enhance_ms, st.avg.enhance_gpu_ms,
+                                 layers));
+        }
         else dim_text(st.enhance_note.empty() ? std::string("Not running") : st.enhance_note);
     }
 

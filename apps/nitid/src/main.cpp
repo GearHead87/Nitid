@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <cstdio>
 #include <print>
+#include <string>
+#include <vector>
 
 int main(int argc, char** argv)
 {
@@ -39,9 +41,15 @@ int main(int argc, char** argv)
                    "DLSS 5 (neural rendering, runs under Proton): off, dlss5, dlss5-natural, dlss5-cinematic")
         ->check(CLI::IsMember({"off", "dlss5", "dlss5-default", "dlss5-natural", "dlss5-cinematic"}))
         ->capture_default_str();
-    cli.add_option("--enhance-intensity", o.settings.dlss5_intensity, "DLSS 5 strength, 0 to 1")
+    cli.add_option("--enhance-intensity", o.settings.dlss5_layers[0].intensity, "DLSS 5 strength (first layer), 0 to 1")
         ->check(CLI::Range(0.0f, 1.0f))
         ->capture_default_str();
+    std::vector<std::string> enhance_layers;
+    cli.add_option("--enhance-layer", enhance_layers,
+                   "DLSS 5 layer (repeat for up to 4, each runs on the previous one's result): comma-separated key=value, keys "
+                   "style (default/natural/cinematic), intensity, tone, structure (0-1), skin (0-2, auto = as structure), strength, light, colour (0-2), "
+                   "e.g. style=natural,intensity=0.8 --enhance-layer style=cinematic,strength=0.5. Turns DLSS 5 on")
+        ->allow_extra_args(false);
     std::string enhance_at = "auto";
     cli.add_option("--enhance-at", enhance_at, "DLSS 5 when upscaling: auto (after up to 1440p, before above), before, after")
         ->check(CLI::IsMember({"auto", "before", "after"}))
@@ -104,6 +112,10 @@ int main(int argc, char** argv)
     parse_frame_gen(frame_gen, o.settings);
     parse_cleanup(cleanup, o.settings);
     parse_enhance(enhance, o.settings);
+    if (std::string err; !enhance_layers.empty() && !set_dlss5_layers(enhance_layers, o.settings, &err)) {
+        std::println(stderr, "nitid: {}", err);
+        return 2;
+    }
     o.settings.dlss5_placement = enhance_at == "before" ? Dlss5Placement::BeforeUpscale
                                  : enhance_at == "after" ? Dlss5Placement::AfterUpscale
                                                          : Dlss5Placement::Auto;

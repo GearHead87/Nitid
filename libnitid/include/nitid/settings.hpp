@@ -2,9 +2,11 @@
 
 #include <nitid/export.hpp>
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace nitid {
 
@@ -59,6 +61,26 @@ enum class Enhance : std::uint8_t {
 // DLSS 5 looks.
 enum class Dlss5Style : std::uint8_t { Default = 0, Natural = 1, Cinematic = 2 };
 
+// One DLSS 5 layer. Layers run one after another, each on the previous layer's result (0.7+; Veyra-style stacking).
+// The model settings are read when the layer's effect is created: changing one re-creates it (~0.1 s). The mix
+// settings act on every frame: they keep a part of what the layer changed, split into brightness and colour.
+struct Dlss5Layer {
+    bool enabled = true;                         // false: skipped (kept in the list)
+    // model
+    Dlss5Style style = Dlss5Style::Default;
+    float intensity = 1.0f;                      // 0 (none) to 1 (the model's full effect)
+    float local_tone = 1.0f;                     // 0..1: how much the model changes local light and shade
+    float local_structure = 1.0f;                // 0..1: how much it changes local detail and texture
+    float skin = -1.0f;                          // 0..2: skin detail; below 0 (default) it follows local_structure
+    // mix: input + strength * (light * brightness change + colour * colour change)
+    float strength = 1.0f;                       // 0..2: how much of the layer's change is kept (1 = all of it)
+    float light = 1.0f;                          // 0..2: the brightness part of the change
+    float colour = 1.0f;                         // 0..2: the colour part of the change
+    bool operator==(const Dlss5Layer&) const = default;
+    bool tuned() const;                          // anything besides style and intensity differs from the defaults
+};
+inline constexpr int kMaxDlss5Layers = 4;
+
 // Where DLSS 5 runs when the video is upscaled. On the upscaled frame it adds the most fine detail but costs more
 // (4K: 15 ms per frame); on the source frame it is much cheaper (1080p: 4.8 ms) and looks close (tests/v0.6/02).
 enum class Dlss5Placement : std::uint8_t {
@@ -93,9 +115,9 @@ struct Settings {
     int frame_gen_multiplier = 0;
 
     Enhance enhance = Enhance::Off;
-    Dlss5Style dlss5_style = Dlss5Style::Default;
-    // DLSS 5 strength, 0 (none) to 1 (the model's full effect).
-    float dlss5_intensity = 1.0f;
+    // DLSS 5 layers: the first dlss5_layer_count (1..kMaxDlss5Layers) are used, in order.
+    std::array<Dlss5Layer, kMaxDlss5Layers> dlss5_layers{};
+    int dlss5_layer_count = 1;
     Dlss5Placement dlss5_placement = Dlss5Placement::Auto;
 
     // Nitid's own scene-cut detector. On a cut, frame generation holds the old shot instead of morphing
@@ -123,8 +145,22 @@ NITID_EXPORT std::string_view to_string(DlssFrameGenMode) noexcept;
 NITID_EXPORT std::string_view to_string(Enhance) noexcept;
 NITID_EXPORT std::string_view to_string(Dlss5Style) noexcept;
 NITID_EXPORT std::string_view to_string(Dlss5Placement) noexcept;
-// Short description of the chosen look, e.g. "off", "DLSS 5", "DLSS 5 natural 50%".
+// Short description of the chosen look, e.g. "off", "DLSS 5", "DLSS 5 natural 50%", "DLSS 5 x2 (natural + cinematic 70%)".
 NITID_EXPORT std::string enhance_name(const Settings& s);
+// Layers that run (within the count and enabled).
+NITID_EXPORT int dlss5_active_layers(const Settings& s) noexcept;
+// Short description of one layer: "default", "natural 50%", "cinematic tuned".
+NITID_EXPORT std::string dlss5_layer_name(const Dlss5Layer& l);
+// A layer as text, the settings that differ from the defaults: "style=natural,intensity=0.7,skin=1.2,colour=0.5"
+// ("default" if none). parse_dlss5_layer() reads it back: comma-separated key=value with the keys style
+// (default/natural/cinematic), intensity, tone, structure, skin (a number, or "auto": follows structure), strength,
+// light, colour, and
+// the words "on" / "off". Starts from the defaults. Returns false on an unknown key or a value out of range.
+NITID_EXPORT std::string dlss5_layer_spec(const Dlss5Layer& l);
+NITID_EXPORT bool parse_dlss5_layer(std::string_view spec, Dlss5Layer& l) noexcept;
+// Sets the whole layer list from 1..kMaxDlss5Layers specs (as above) and turns DLSS 5 on. On failure returns false
+// and leaves `s` unchanged; *error says which spec was wrong.
+NITID_EXPORT bool set_dlss5_layers(const std::vector<std::string>& specs, Settings& s, std::string* error = nullptr);
 // Short description of the chosen frame generation, e.g. "VFX medium", "DLSS", "DLSS lite", "off".
 NITID_EXPORT std::string frame_gen_name(const Settings& s);
 
@@ -140,7 +176,8 @@ NITID_EXPORT bool parse_upscaling(std::string_view name, Settings& s) noexcept;
 NITID_EXPORT bool parse_frame_gen(std::string_view name, Settings& s) noexcept;
 //   clean-up:         "off", "denoise", "deblur", optionally with a strength: "denoise-high", "deblur-low"
 NITID_EXPORT bool parse_cleanup(std::string_view name, Settings& s) noexcept;
-//   enhance:          "off", "dlss5", "dlss5-natural", "dlss5-cinematic" (the default style: "dlss5" or "dlss5-default")
+//   enhance:          "off", "dlss5", "dlss5-natural", "dlss5-cinematic" (the default style: "dlss5" or "dlss5-default");
+//                     the style is set on the first layer
 NITID_EXPORT bool parse_enhance(std::string_view name, Settings& s) noexcept;
 
 } // namespace nitid

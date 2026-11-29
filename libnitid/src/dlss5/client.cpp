@@ -11,6 +11,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstring>
 #include <filesystem>
@@ -170,7 +171,7 @@ void Client::launch()
     state_ = State::Ready;
 }
 
-bool Client::run(CUdeviceptr frame, uint32_t w, uint32_t h, bool reset, const Tuning& t)
+bool Client::run(CUdeviceptr frame, uint32_t w, uint32_t h, bool reset, std::span<const Dlss5Layer> layers)
 {
     if (state_ != State::Ready) return false;
     const size_t bytes = size_t(w) * h * 4, frame_bytes = size_t(max_w_) * max_h_ * 4;
@@ -184,10 +185,22 @@ bool Client::run(CUdeviceptr frame, uint32_t w, uint32_t h, bool reset, const Tu
     sh_->width = w;
     sh_->height = h;
     sh_->reset = reset;
-    sh_->style = t.style;
-    sh_->intensity = t.intensity;
-    sh_->local_tone = sh_->local_structure = 1.0f;  // the model's defaults (S11)
-    sh_->skin_structure = -1.0f;
+    static_assert(kMaxDlss5Layers == NITID_DLSS5_MAX_LAYERS);
+    const size_t n = std::clamp<size_t>(layers.size(), 1, NITID_DLSS5_MAX_LAYERS);
+    sh_->layer_count = uint32_t(n);
+    for (size_t i = 0; i < n; ++i) {
+        const Dlss5Layer& l = i < layers.size() ? layers[i] : Dlss5Layer{};
+        NitidDlss5Layer& o = sh_->layers[i];
+        o.enabled = l.enabled;
+        o.style = std::min(unsigned(l.style), 2u);
+        o.intensity = std::clamp(l.intensity, 0.0f, 1.0f);
+        o.local_tone = std::clamp(l.local_tone, 0.0f, 1.0f);
+        o.local_structure = std::clamp(l.local_structure, 0.0f, 1.0f);
+        o.skin_structure = l.skin < 0 ? -1.0f : std::min(l.skin, 2.0f);  // -1: follows local structure (tests/v0.7/02)
+        o.strength = std::clamp(l.strength, 0.0f, 2.0f);
+        o.light = std::clamp(l.light, 0.0f, 2.0f);
+        o.colour = std::clamp(l.colour, 0.0f, 2.0f);
+    }
     const uint32_t seq = sh_->seq_req + 1;
     __atomic_store_n(&sh_->seq_req, seq, __ATOMIC_RELEASE);
     const auto t0 = Clock::now();
@@ -204,6 +217,7 @@ bool Client::run(CUdeviceptr frame, uint32_t w, uint32_t h, bool reset, const Tu
         sched_yield();
     }
     gpu_ms_ = sh_->gpu_ms;
+    for (size_t i = 0; i < layer_gpu_ms_.size(); ++i) layer_gpu_ms_[i] = sh_->layer_gpu_ms[i];
     created_ = sh_->created != 0;
     if (sh_->result != 1) return fail(sh_->message[0] ? sh_->message : "DLSS NR failed"), false;
     NITID_CU(cuMemcpyHtoDAsync(frame, frames_ + frame_bytes, bytes, cuda_.stream));

@@ -1,0 +1,24 @@
+#version 450
+// DLSS 5 layer mix (nitid-dlss5-helper): keeps a chosen part of what one DLSS NR layer changed.
+//   change = model output - layer input, split into a brightness part (luma) and a colour part (the rest)
+//   result = input + strength * (light * brightness part + colour * colour part)
+// The result is written over the layer input, which the next layer then reads.
+// Compiled to SPIR-V by build.sh (glslc -mfmt=c -> mix.spv.inc, committed so builds without glslc work).
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(set = 0, binding = 0, rgba8) uniform image2D layer_input;
+layout(set = 0, binding = 1, rgba8) uniform readonly image2D model_output;
+layout(push_constant) uniform Mix {
+    float strength, light, colour;
+    uint width, height;
+} p;
+
+void main()
+{
+    const ivec2 c = ivec2(gl_GlobalInvocationID.xy);
+    if (c.x >= int(p.width) || c.y >= int(p.height)) return;
+    const vec4 a = imageLoad(layer_input, c);
+    const vec3 d = imageLoad(model_output, c).rgb - a.rgb;
+    const float dy = dot(d, vec3(0.2126, 0.7152, 0.0722));
+    const vec3 o = a.rgb + p.strength * (p.light * vec3(dy) + p.colour * (d - vec3(dy)));
+    imageStore(layer_input, c, vec4(clamp(o, 0.0, 1.0), a.a));
+}

@@ -211,9 +211,11 @@ void Pipeline::configure(Size box, const Settings& settings)
     if (settings.enhance == Enhance::Dlss5) {
         if (!gx_.dlss5) enhance_note_ = "DLSS 5 not available";
         else if (!gx_.dlss5->available()) enhance_note_ = gx_.dlss5->note();
+        else if (dlss5_active_layers(settings) == 0) enhance_note_ = "all DLSS 5 layers are off";
         else {
             enhance_on_ = true;
-            enhance_tuning_ = {unsigned(settings.dlss5_style), std::clamp(settings.dlss5_intensity, 0.0f, 1.0f)};
+            enhance_layers_.assign(settings.dlss5_layers.begin(),
+                                   settings.dlss5_layers.begin() + std::clamp(settings.dlss5_layer_count, 1, kMaxDlss5Layers));
             // Where (when upscaling): on the upscaled frame (most detail) up to 1440p, on the source frame above that
             // (4K: 4.8 instead of 15 ms per frame, close to the same look: tests/v0.6/02). Live input: always on the
             // source frame, where each millisecond is latency and the frame is processed on the render thread
@@ -343,7 +345,7 @@ void Pipeline::enhance(CUdeviceptr frame, Size size, bool cut)
         case dlss5::Client::State::Ready: break;
     }
     const auto t0 = SteadyClock::now();
-    const bool ok = c->run(frame, size.w, size.h, enhance_reset_ || cut, enhance_tuning_);
+    const bool ok = c->run(frame, size.w, size.h, enhance_reset_ || cut, enhance_layers_);
     cuda_.sync();
     if (!ok) {
         enhance_note_ = "DLSS 5 failed: " + c->note();
@@ -352,6 +354,8 @@ void Pipeline::enhance(CUdeviceptr frame, Size size, bool cut)
     if (!c->created()) {  // (creating the effect, ~0.1 s, is a one-off: not in the averages)
         enhance_ms_.add(ms_since(t0));
         enhance_gpu_ms_.add(c->gpu_ms());
+        for (size_t i = 0; i < enhance_layer_ms_.size(); ++i)
+            if (i < enhance_layers_.size() && enhance_layers_[i].enabled) enhance_layer_ms_[i].add(c->layer_gpu_ms()[i]);
     }
     enhance_reset_ = false;
     enhance_running_ = true;
@@ -540,6 +544,9 @@ void Pipeline::fill_stats(Stats& s) const
     s.enhance_active = enhance_running_;
     s.enhance_note = enhance_note_;
     s.enhance_before_upscale = enhance_before_;
+    s.enhance_layers = enhance_running_ ? int(std::count_if(enhance_layers_.begin(), enhance_layers_.end(),
+                                                            [](const Dlss5Layer& l) { return l.enabled; }))
+                                        : 0;
     s.frame_gen_note = fg_note_;
     s.frame_gen_max_multiplier = fg_dlss_ ? gx_.dlss->caps().max_generated + 1 : 0;
     s.source_frames = source_frames_;
@@ -553,12 +560,16 @@ void Pipeline::fill_stats(Stats& s) const
     s.avg.motion_ms = flow_active_ ? motion_ms_.value() : 0;
     s.avg.enhance_ms = enhance_on_ ? enhance_ms_.value() : 0;
     s.avg.enhance_gpu_ms = enhance_on_ ? enhance_gpu_ms_.value() : 0;
+    for (size_t i = 0; i < enhance_layer_ms_.size(); ++i)
+        s.avg.enhance_layer_gpu_ms[i] = enhance_on_ && i < enhance_layers_.size() && enhance_layers_[i].enabled
+                                            ? enhance_layer_ms_[i].value() : 0;
 }
 
 void Pipeline::reset_stats()
 {
     decode_ms_.reset(), upload_ms_.reset(), upscale_ms_.reset(), frame_gen_ms_.reset(), motion_ms_.reset();
     enhance_ms_.reset(), enhance_gpu_ms_.reset();
+    for (auto& a : enhance_layer_ms_) a.reset();
     source_frames_ = skipped_ = generated_ = cuts_ = 0;
 }
 

@@ -51,11 +51,14 @@ void status(const char* fmt, auto... a)
     X(vkFreeMemory) X(vkBindImageMemory) X(vkCreateImageView) X(vkDestroyImageView) X(vkCreateBuffer)                  \
     X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory) X(vkMapMemory) X(vkCmdPipelineBarrier)                      \
     X(vkCmdCopyBufferToImage) X(vkCmdCopyImageToBuffer) X(vkCmdClearColorImage) X(vkCreateQueryPool)                   \
-    X(vkCmdResetQueryPool) X(vkCmdWriteTimestamp) X(vkGetQueryPoolResults) X(vkDeviceWaitIdle)
+    X(vkCmdResetQueryPool) X(vkCmdWriteTimestamp) X(vkGetQueryPoolResults) X(vkDeviceWaitIdle)                       \
+    X(vkCreateShaderModule) X(vkCreateDescriptorSetLayout) X(vkCreatePipelineLayout) X(vkCreateComputePipelines)       \
+    X(vkCmdBindPipeline) X(vkCmdPushConstants) X(vkCmdDispatch)
 #define DECL(f) PFN_##f f;
 VK_FUNCS(DECL)
 DEV_FUNCS(DECL)
 PFN_vkGetMemoryHostPointerPropertiesEXT p_host_ptr_props;
+PFN_vkCmdPushDescriptorSetKHR p_push_descriptors;
 
 void check(VkResult r, const char* what)
 {
@@ -161,6 +164,8 @@ void make_device()
     DEV_FUNCS(LOAD_D)
     p_host_ptr_props = reinterpret_cast<PFN_vkGetMemoryHostPointerPropertiesEXT>(
         vkGetDeviceProcAddr(g.dev, "vkGetMemoryHostPointerPropertiesEXT"));
+    p_push_descriptors = reinterpret_cast<PFN_vkCmdPushDescriptorSetKHR>(vkGetDeviceProcAddr(g.dev, "vkCmdPushDescriptorSetKHR"));
+    if (!p_push_descriptors) fail("the GPU driver lacks vkCmdPushDescriptorSetKHR");
     vkGetDeviceQueue(g.dev, g.family, 0, &g.queue);
 }
 
@@ -282,6 +287,77 @@ void barrier(VkCommandBuffer cb, VkImage im, VkImageLayout from)
                          nullptr, 1, &b);
 }
 
+// ---- the layer mix (mix.comp) ----------------------------------------------------------------------------------
+const uint32_t kMixSpv[] =
+#include "mix.spv.inc"
+    ;
+struct MixConstants {
+    float strength, light, colour;
+    uint32_t width, height;
+};
+struct Mix {
+    VkPipeline pipeline{};
+    VkPipelineLayout layout{};
+} mix;
+
+void make_mix()
+{
+    VkShaderModuleCreateInfo si{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+    si.codeSize = sizeof kMixSpv;
+    si.pCode = kMixSpv;
+    VkShaderModule sm;
+    check(vkCreateShaderModule(g.dev, &si, nullptr, &sm), "vkCreateShaderModule");
+    VkDescriptorSetLayoutBinding b[2] = {};
+    for (uint32_t i = 0; i < 2; ++i) {
+        b[i].binding = i;
+        b[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+        b[i].descriptorCount = 1;
+        b[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    }
+    VkDescriptorSetLayoutCreateInfo dl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+    dl.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
+    dl.bindingCount = 2;
+    dl.pBindings = b;
+    VkDescriptorSetLayout dsl;
+    check(vkCreateDescriptorSetLayout(g.dev, &dl, nullptr, &dsl), "vkCreateDescriptorSetLayout");
+    VkPushConstantRange pc{VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(MixConstants)};
+    VkPipelineLayoutCreateInfo pl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+    pl.setLayoutCount = 1;
+    pl.pSetLayouts = &dsl;
+    pl.pushConstantRangeCount = 1;
+    pl.pPushConstantRanges = &pc;
+    check(vkCreatePipelineLayout(g.dev, &pl, nullptr, &mix.layout), "vkCreatePipelineLayout");
+    VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
+    ci.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
+    ci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+    ci.stage.module = sm;
+    ci.stage.pName = "main";
+    ci.layout = mix.layout;
+    check(vkCreateComputePipelines(g.dev, VK_NULL_HANDLE, 1, &ci, nullptr, &mix.pipeline), "vkCreateComputePipelines");
+}
+
+// layer_input = layer_input + strength * (light * brightness change + colour * colour change), change = model - input
+void record_mix(VkCommandBuffer cb, const CallerImage& layer_input, const CallerImage& model_output, const NitidDlss5Layer& l)
+{
+    VkDescriptorImageInfo img[2] = {{VK_NULL_HANDLE, layer_input.view, VK_IMAGE_LAYOUT_GENERAL},
+                                    {VK_NULL_HANDLE, model_output.view, VK_IMAGE_LAYOUT_GENERAL}};
+    VkWriteDescriptorSet w[2] = {};
+    for (uint32_t i = 0; i < 2; ++i) {
+        w[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        w[i].dstBinding = i;
+        w[i].descriptorCount = 1;
+        w[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+        w[i].pImageInfo = &img[i];
+    }
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, mix.pipeline);
+    p_push_descriptors(cb, VK_PIPELINE_BIND_POINT_COMPUTE, mix.layout, 0, 2, w);
+    const MixConstants c{l.strength, l.light, l.colour, layer_input.width, layer_input.height};
+    vkCmdPushConstants(cb, mix.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof c, &c);
+    vkCmdDispatch(cb, (c.width + 15) / 16, (c.height + 15) / 16, 1);
+}
+
+bool mix_is_identity(const NitidDlss5Layer& l) { return l.strength == 1.0f && l.light == 1.0f && l.colour == 1.0f; }
+
 std::wstring widen(const char* s)
 {
     int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, nullptr, 0);
@@ -341,6 +417,7 @@ int main(int argc, char** argv)
 
     // ---- GPU, DLSS NR -------------------------------------------------------------------------------------------------
     make_device();
+    make_mix();
     char exe[MAX_PATH];
     GetModuleFileNameA(nullptr, exe, MAX_PATH);
     std::string dir = exe;
@@ -379,7 +456,7 @@ int main(int argc, char** argv)
     check(vkCreateFence(g.dev, &fci, nullptr, &fence), "vkCreateFence");
     VkQueryPoolCreateInfo qpi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
     qpi.queryType = VK_QUERY_TYPE_TIMESTAMP;
-    qpi.queryCount = 2;
+    qpi.queryCount = 2 + 2 * NITID_DLSS5_MAX_LAYERS;  // the whole run, then each layer
     VkQueryPool qp;
     check(vkCreateQueryPool(g.dev, &qpi, nullptr, &qp), "vkCreateQueryPool");
     auto begin = [&] {
@@ -403,9 +480,13 @@ int main(int argc, char** argv)
     sh.state = NITID_DLSS5_READY;
 
     // ---- requests ---------------------------------------------------------------------------------------------------------
+    // color: the frame going through the layers (each mix writes its result back into it); output: one model's output.
     Image color, output, motion;
     uint32_t cur_w = 0, cur_h = 0;
-    CallerTuning cur{~0u, 0, 0, 0, 0};
+    constexpr uint32_t kLayers = NITID_DLSS5_MAX_LAYERS;
+    CallerTuning cur[kLayers] = {};
+    bool live[kLayers] = {};        // the layer's effect exists, created with cur[i]
+    bool fresh[kLayers] = {};       // its next run starts without history (new, or skipped last time)
     uint32_t last = sh.seq_req;
     auto idle_since = std::chrono::steady_clock::now(), checked = idle_since;
     while (!sh.quit) {
@@ -425,63 +506,105 @@ int main(int argc, char** argv)
         const auto t0 = std::chrono::steady_clock::now();
         const uint32_t w = sh.width, h = sh.height;
         const VkDeviceSize bytes = VkDeviceSize(w) * h * 4;
+        const uint32_t n = std::clamp(sh.layer_count, 1u, kLayers);
+        NitidDlss5Layer layers[kLayers];
+        std::memcpy(layers, sh.layers, sizeof layers);
         sh.created = 0;
+        for (float& v : sh.layer_gpu_ms) v = 0;
+        r = 1;
         if (w < 64 || h < 64 || w > max_w || h > max_h) {
-            sh.result = 0;
+            r = 0;
             status("bad frame size %ux%u", w, h);
-        } else {
-            CallerTuning t{sh.style, sh.intensity, sh.local_tone, sh.local_structure, sh.skin_structure};
-            r = 1;
-            if (w != cur_w || h != cur_h || std::memcmp(&t, &cur, sizeof t)) {
-                vkDeviceWaitIdle(g.dev);
-                caller_release();
-                if (w != cur_w || h != cur_h) {
-                    free_image(color), free_image(output), free_image(motion);
-                    color = make_image(w, h, VK_FORMAT_R8G8B8A8_UNORM);
-                    output = make_image(w, h, VK_FORMAT_R8G8B8A8_UNORM);
-                    motion = make_image(w, h, VK_FORMAT_R16G16_SFLOAT);
-                }
-                begin();
-                for (Image* im : {&color, &output, &motion}) barrier(cb, im->c.image, VK_IMAGE_LAYOUT_UNDEFINED);
-                VkClearColorValue zero{};
-                VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-                vkCmdClearColorImage(cb, motion.c.image, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &range);
-                r = caller_create(cb, w, h, &t);
-                submit();
-                if (r == 1) {
-                    cur_w = w, cur_h = h, cur = t;
-                    sh.created = 1;
-                } else {
-                    cur_w = cur_h = 0;
-                    status("DLSS NR: creating the effect failed (NGX 0x%08X)", r);
-                }
-            }
-            if (r == 1) {
-                if (staged) std::memcpy(staging.map, frames, bytes);
-                begin();
-                vkCmdResetQueryPool(cb, qp, 0, 2);
-                VkBufferImageCopy c{};
-                c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-                c.imageExtent = {w, h, 1};
-                vkCmdCopyBufferToImage(cb, io.buf, color.c.image, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
-                barrier(cb, color.c.image, VK_IMAGE_LAYOUT_GENERAL);
-                vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, qp, 0);
-                CallerEval e{color.c, output.c, motion.c, sh.reset};
-                r = caller_evaluate(cb, &e);
-                vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, qp, 1);
-                barrier(cb, output.c.image, VK_IMAGE_LAYOUT_GENERAL);
-                c.bufferOffset = frame_bytes;  // the output frame follows the input
-                vkCmdCopyImageToBuffer(cb, output.c.image, VK_IMAGE_LAYOUT_GENERAL, io.buf, 1, &c);
-                submit();
-                if (staged) std::memcpy(frames + frame_bytes, staging.map + frame_bytes, bytes);
-                uint64_t ts[2] = {};
-                vkGetQueryPoolResults(g.dev, qp, 0, 2, sizeof ts, ts, sizeof(uint64_t),
-                                      VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
-                sh.gpu_ms = float(double(ts[1] - ts[0]) * g.ts_period / 1e6);
-                if (r != 1) status("DLSS NR failed (NGX 0x%08X)", r);
-            }
-            sh.result = r;
         }
+        // New size: new images, every layer's effect again.
+        if (r == 1 && (w != cur_w || h != cur_h)) {
+            vkDeviceWaitIdle(g.dev);
+            caller_release(kLayers);
+            for (bool& l : live) l = false;
+            free_image(color), free_image(output), free_image(motion);
+            color = make_image(w, h, VK_FORMAT_R8G8B8A8_UNORM);
+            output = make_image(w, h, VK_FORMAT_R8G8B8A8_UNORM);
+            motion = make_image(w, h, VK_FORMAT_R16G16_SFLOAT);
+            begin();
+            for (Image* im : {&color, &output, &motion}) barrier(cb, im->c.image, VK_IMAGE_LAYOUT_UNDEFINED);
+            VkClearColorValue zero{};
+            VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            vkCmdClearColorImage(cb, motion.c.image, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &range);
+            submit();
+            cur_w = w, cur_h = h;
+        }
+        // Layers past the count: released (their GPU memory back). Others: (re)created when their model settings change.
+        for (uint32_t i = 0; r == 1 && i < kLayers; ++i) {
+            if (i >= n) {
+                if (live[i]) vkDeviceWaitIdle(g.dev), caller_release(i), live[i] = false;
+                continue;
+            }
+            if (!layers[i].enabled) continue;
+            const NitidDlss5Layer& l = layers[i];
+            const CallerTuning t{l.style, l.intensity, l.local_tone, l.local_structure, l.skin_structure};
+            if (live[i] && !std::memcmp(&t, &cur[i], sizeof t)) continue;
+            vkDeviceWaitIdle(g.dev);
+            caller_release(i);
+            begin();
+            r = caller_create(cb, i, w, h, &t);
+            submit();
+            live[i] = r == 1;
+            if (r != 1) {
+                status("DLSS NR: creating layer %u's effect failed (NGX 0x%08X)", i + 1, r);
+                break;
+            }
+            cur[i] = t;
+            fresh[i] = true;
+            sh.created |= 1u << i;
+        }
+        if (r == 1) {
+            if (staged) std::memcpy(staging.map, frames, bytes);
+            begin();
+            vkCmdResetQueryPool(cb, qp, 0, 2 + 2 * kLayers);
+            VkBufferImageCopy c{};
+            c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            c.imageExtent = {w, h, 1};
+            vkCmdCopyBufferToImage(cb, io.buf, color.c.image, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+            barrier(cb, color.c.image, VK_IMAGE_LAYOUT_GENERAL);
+            vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, qp, 0);
+            bool ran[kLayers] = {};
+            for (uint32_t i = 0; i < n && r == 1; ++i) {
+                if (!layers[i].enabled) {
+                    fresh[i] = true;  // history from before the gap would be wrong
+                    // (its timestamps are still written: reading results waits for every query in the range)
+                    vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, qp, 2 + 2 * i);
+                    vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, qp, 3 + 2 * i);
+                    continue;
+                }
+                vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, qp, 2 + 2 * i);
+                CallerEval e{color.c, output.c, motion.c, sh.reset || fresh[i]};
+                r = caller_evaluate(cb, i, &e);
+                barrier(cb, output.c.image, VK_IMAGE_LAYOUT_GENERAL);
+                if (mix_is_identity(layers[i])) {
+                    std::swap(color, output);  // the model's output is the next input as it is
+                } else {
+                    record_mix(cb, color.c, output.c, layers[i]);
+                    barrier(cb, color.c.image, VK_IMAGE_LAYOUT_GENERAL);
+                }
+                vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, qp, 3 + 2 * i);
+                ran[i] = true;
+                fresh[i] = false;
+                if (r != 1) status("DLSS NR: layer %u failed (NGX 0x%08X)", i + 1, r);
+            }
+            vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, qp, 1);
+            c.bufferOffset = frame_bytes;  // the output frame follows the input
+            vkCmdCopyImageToBuffer(cb, color.c.image, VK_IMAGE_LAYOUT_GENERAL, io.buf, 1, &c);
+            submit();
+            if (staged) std::memcpy(frames + frame_bytes, staging.map + frame_bytes, bytes);
+            uint64_t ts[2 + 2 * kLayers] = {};
+            vkGetQueryPoolResults(g.dev, qp, 0, 2 + 2 * n, sizeof ts, ts, sizeof(uint64_t),
+                                  VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
+            auto ms = [&](uint64_t a, uint64_t b) { return float(double(b - a) * g.ts_period / 1e6); };
+            sh.gpu_ms = ms(ts[0], ts[1]);
+            for (uint32_t i = 0; i < n; ++i)
+                if (ran[i]) sh.layer_gpu_ms[i] = ms(ts[2 + 2 * i], ts[3 + 2 * i]);
+        }
+        sh.result = r;
         sh.helper_ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
         MemoryBarrier();
         sh.seq_resp = seq;
@@ -489,7 +612,7 @@ int main(int argc, char** argv)
         idle_since = std::chrono::steady_clock::now();
     }
     vkDeviceWaitIdle(g.dev);
-    caller_release();
+    caller_release(NITID_DLSS5_MAX_LAYERS);
     caller_shutdown(g.dev);
     sh.state = NITID_DLSS5_EXITED;
     return 0;

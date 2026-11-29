@@ -25,12 +25,14 @@ struct CallerEval {
     unsigned reset;
 };
 
-// Results are NGX codes (1 = success, 0xBAD000xx = failure); 0 = this module failed (caller_error()).
+// Up to CALLER_MAX_FEATURES effects at once (DLSS 5 layers), each its own NGX feature with its own history; `slot`
+// picks one. Results are NGX codes (1 = success, 0xBAD000xx = failure); 0 = this module failed (caller_error()).
+#define CALLER_MAX_FEATURES 4
 typedef unsigned (*PFN_caller_load)(const wchar_t* dll_path);
 typedef unsigned (*PFN_caller_init)(const wchar_t* data_dir, VkInstance, VkPhysicalDevice, VkDevice);
-typedef unsigned (*PFN_caller_create)(VkCommandBuffer, unsigned w, unsigned h, const CallerTuning*);
-typedef unsigned (*PFN_caller_evaluate)(VkCommandBuffer, const CallerEval*);
-typedef unsigned (*PFN_caller_release)(void);
+typedef unsigned (*PFN_caller_create)(VkCommandBuffer, unsigned slot, unsigned w, unsigned h, const CallerTuning*);
+typedef unsigned (*PFN_caller_evaluate)(VkCommandBuffer, unsigned slot, const CallerEval*);
+typedef unsigned (*PFN_caller_release)(unsigned slot);  // slot >= CALLER_MAX_FEATURES: all
 typedef unsigned (*PFN_caller_shutdown)(VkDevice);
 typedef const char* (*PFN_caller_error)(void);
 }

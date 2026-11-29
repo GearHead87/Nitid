@@ -246,6 +246,7 @@ if(NITID_HAVE_DLSS5_HELPER)
     OUTPUT ${_h5_files}
     COMMAND ${CMAKE_COMMAND} -E env VULKAN_INCLUDE_DIR=${Vulkan_INCLUDE_DIR} ${_h5_dir}/build.sh ${_h5_out}
     DEPENDS ${_h5_dir}/build.sh ${_h5_dir}/helper.cpp ${_h5_dir}/caller.cpp ${_h5_dir}/caller.h ${_h5_dir}/protocol.h
+            ${_h5_dir}/mix.comp ${_h5_dir}/mix.spv.inc
     COMMENT "Building the DLSS 5 helper (Windows, MinGW)"
     VERBATIM)
   add_custom_target(nitid_dlss5_helper ALL DEPENDS ${_h5_files})

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <format>
 #include <memory>
 #include <optional>
 #include <print>
@@ -36,6 +37,7 @@ struct BenchOptions {
     std::string cleanup = "off";
     std::string enhance = "off";
     float enhance_intensity = 1.0f;
+    std::vector<std::string> enhance_layers;
     std::string proton;
     std::string enhance_at = "auto";
 };
@@ -51,7 +53,11 @@ int run(const BenchOptions& o)
     s.sharpness = o.sharpness;
     nitid::parse_cleanup(o.cleanup, s);
     nitid::parse_enhance(o.enhance, s);
-    s.dlss5_intensity = o.enhance_intensity;
+    s.dlss5_layers[0].intensity = o.enhance_intensity;
+    if (std::string err; !o.enhance_layers.empty() && !nitid::set_dlss5_layers(o.enhance_layers, s, &err)) {
+        std::println(stderr, "nitid-cli bench: {}", err);
+        return 2;
+    }
     s.dlss5_placement = o.enhance_at == "before" ? nitid::Dlss5Placement::BeforeUpscale
                         : o.enhance_at == "after" ? nitid::Dlss5Placement::AfterUpscale
                                                   : nitid::Dlss5Placement::Auto;
@@ -142,6 +148,13 @@ int run(const BenchOptions& o)
     if (st.avg.enhance_ms > 0)
         std::println("| DLSS 5 (per source frame, round trip) | {:.2f} ms (DLSS 5 on the GPU {:.2f} ms) |", st.avg.enhance_ms,
                      st.avg.enhance_gpu_ms);
+    if (st.avg.enhance_ms > 0 && st.enhance_layers > 1) {
+        std::string per;
+        for (int i = 0; i < s.dlss5_layer_count && i < nitid::kMaxDlss5Layers; ++i)
+            if (s.dlss5_layers[size_t(i)].enabled)
+                per += std::format("{}layer {} {:.2f} ms", per.empty() ? "" : ", ", i + 1, st.avg.enhance_layer_gpu_ms[size_t(i)]);
+        std::println("| DLSS 5 layers (GPU, model + mix) | {} |", per);
+    }
     std::println("| Frame gen (per generated frame) | {:.2f} ms |", st.avg.frame_gen_ms);
     std::println("| Copy to CPU (per output frame) | {} |", writer ? std::format("{:.2f} ms", st.avg.output_ms) : "not done (no --output)");
     if (writer) std::println("| Saved | {} |", o.output);
@@ -169,7 +182,12 @@ Runner add_bench_command(CLI::App& app)
     cmd->add_option("--enhance", o->enhance, "DLSS 5 (neural rendering, under Proton): off, dlss5, dlss5-natural, dlss5-cinematic")
         ->check(CLI::IsMember({"off", "dlss5", "dlss5-default", "dlss5-natural", "dlss5-cinematic"}))
         ->capture_default_str();
-    cmd->add_option("--enhance-intensity", o->enhance_intensity, "DLSS 5 strength, 0 to 1")->check(CLI::Range(0.0f, 1.0f));
+    cmd->add_option("--enhance-intensity", o->enhance_intensity, "DLSS 5 strength (first layer), 0 to 1")->check(CLI::Range(0.0f, 1.0f));
+    cmd->add_option("--enhance-layer", o->enhance_layers,
+                    "DLSS 5 layer (repeat for up to 4, each runs on the previous one's result): comma-separated key=value, keys "
+                   "style (default/natural/cinematic), intensity, tone, structure (0-1), skin (0-2, auto = as structure), strength, light, colour (0-2), "
+                   "e.g. style=natural,intensity=0.8 --enhance-layer style=cinematic,strength=0.5. Turns DLSS 5 on")
+        ->allow_extra_args(false);
     cmd->add_option("--enhance-at", o->enhance_at, "DLSS 5 when upscaling: auto, before, after")
         ->check(CLI::IsMember({"auto", "before", "after"}));
     cmd->add_option("--proton", o->proton, "DLSS 5: Proton from Steam (e.g. GE-Proton11-12) or its folder");

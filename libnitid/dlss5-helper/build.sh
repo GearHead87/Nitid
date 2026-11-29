@@ -10,6 +10,12 @@ here="$(cd "$(dirname "$0")" && pwd)"
 out="$(realpath -m "${1:?output dir}")"
 mkdir -p "$out"
 
+# The layer mix shader: mix.spv.inc is committed; regenerated here when glslc is installed (Arch: shaderc,
+# Ubuntu: glslc) and mix.comp is newer.
+if command -v glslc >/dev/null && [ -w "$here" ] && [ "$here/mix.comp" -nt "$here/mix.spv.inc" ]; then
+  glslc --target-env=vulkan1.1 -O -mfmt=c -o "$here/mix.spv.inc" "$here/mix.comp"
+fi
+
 build() {  # build <compiler> <src dir> <out dir> <vulkan include dir>
   local cxx=$1 src=$2 dst=$3 inc
   inc=$(mktemp -d)

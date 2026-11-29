@@ -5,25 +5,23 @@
 //
 // start() returns at once: Proton and the helper start on a background thread (about 0.7 s, or longer the first
 // time while Proton sets up its prefix). Until the helper is ready, run() isn't called and frames pass unchanged.
-// run() then sends one frame through DLSS NR and back, in place (about 4.6 ms at 1080p, 15 ms at 4K).
+// run() then sends one frame through the DLSS NR layers and back, in place (one layer: about 4.8 ms at 1080p, 15 ms
+// at 4K; each further layer adds its GPU time, about 3.9 ms at 1080p).
 #include "dlss5/setup.hpp"
 #include "gpu/cuda_context.hpp"
 
+#include <nitid/settings.hpp>
+
+#include <array>
 #include <atomic>
 #include <mutex>
+#include <span>
 #include <string>
 #include <thread>
 
 struct NitidDlss5Shared;
 
 namespace nitid::dlss5 {
-
-// Read when the effect is created: changing any of them re-creates it (~0.1 s).
-struct Tuning {
-    unsigned style = 0;        // 0 default, 1 natural, 2 cinematic
-    float intensity = 1.0f;    // 0..1
-    bool operator==(const Tuning&) const = default;
-};
 
 class Client {
 public:
@@ -40,11 +38,13 @@ public:
     std::string note() const;  // status / failure reason
     bool fits(uint32_t w, uint32_t h) const { return w <= max_w_ && h <= max_h_; }
 
-    // Ready only: runs DLSS NR on `frame` (CUDA, w x h RGBA8, written by work on cuda.stream) in place. The result is
-    // copied back on cuda.stream. Returns false if it failed (state() is then Failed, `frame` unchanged).
-    bool run(CUdeviceptr frame, uint32_t w, uint32_t h, bool reset, const Tuning& t);
-    float gpu_ms() const { return gpu_ms_; }  // DLSS NR's own time of the last run()
-    bool created() const { return created_; } // the last run() (re)created the effect
+    // Ready only: runs the DLSS NR layers (1..kMaxDlss5Layers, in order; disabled ones are skipped) on `frame` (CUDA,
+    // w x h RGBA8, written by work on cuda.stream) in place. The result is copied back on cuda.stream. Returns false
+    // if it failed (state() is then Failed, `frame` unchanged).
+    bool run(CUdeviceptr frame, uint32_t w, uint32_t h, bool reset, std::span<const Dlss5Layer> layers);
+    float gpu_ms() const { return gpu_ms_; }  // DLSS NR's own time of the last run() (all layers)
+    const std::array<float, kMaxDlss5Layers>& layer_gpu_ms() const { return layer_gpu_ms_; }
+    bool created() const { return created_; } // the last run() (re)created a layer's effect
 
 private:
     void launch();  // the background thread
@@ -65,6 +65,7 @@ private:
     uint8_t* frames_ = nullptr;
     bool registered_ = false;  // frames_ registered with CUDA
     float gpu_ms_ = 0;
+    std::array<float, kMaxDlss5Layers> layer_gpu_ms_{};
     bool created_ = false;
 };
 

@@ -395,13 +395,13 @@ void App::handle(Action a)
             settings_.enhance = settings_.enhance == Enhance::Off ? Enhance::Dlss5 : Enhance::Off;
             break;
         case Action::CycleEnhanceStyle:
-            settings_.dlss5_style = Dlss5Style((int(settings_.dlss5_style) + 1) % 3);
+            settings_.dlss5_layers[0].style = Dlss5Style((int(settings_.dlss5_layers[0].style) + 1) % 3);
             break;
         case Action::EnhanceWeaker:
-            settings_.dlss5_intensity = std::max(0.0f, std::round(settings_.dlss5_intensity * 10 - 1) / 10);
+            settings_.dlss5_layers[0].intensity = std::max(0.0f, std::round(settings_.dlss5_layers[0].intensity * 10 - 1) / 10);
             break;
         case Action::EnhanceStronger:
-            settings_.dlss5_intensity = std::min(1.0f, std::round(settings_.dlss5_intensity * 10 + 1) / 10);
+            settings_.dlss5_layers[0].intensity = std::min(1.0f, std::round(settings_.dlss5_layers[0].intensity * 10 + 1) / 10);
             break;
         case Action::MultiplierMatchDisplay: settings_.frame_gen_multiplier = 0; break;
         case Action::Multiplier2: settings_.frame_gen_multiplier = 2; break;

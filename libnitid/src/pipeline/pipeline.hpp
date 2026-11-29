@@ -21,9 +21,11 @@
 #include <nitid/settings.hpp>
 #include <nitid/stats.hpp>
 
+#include <array>
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace nitid::pipeline {
 
@@ -122,7 +124,7 @@ private:
     bool enhance_running_ = false;    // the last frame went through DLSS 5
     bool enhance_reset_ = true;       // DLSS 5 history: start over with the next frame
     std::string enhance_note_;
-    dlss5::Tuning enhance_tuning_;
+    std::vector<Dlss5Layer> enhance_layers_;  // the layers to send (the first dlss5_layer_count)
 
     std::unique_ptr<vfx::SuperRes> sr_;
     std::unique_ptr<gpu::SpatialScaler> spatial_;
@@ -141,6 +143,7 @@ private:
 
     // Stats
     RunningAverage decode_ms_, upload_ms_, upscale_ms_, frame_gen_ms_, motion_ms_, enhance_ms_, enhance_gpu_ms_;
+    std::array<RunningAverage, kMaxDlss5Layers> enhance_layer_ms_;
     uint64_t source_frames_ = 0, skipped_ = 0, generated_ = 0, cuts_ = 0;
 };
 

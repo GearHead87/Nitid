@@ -144,9 +144,9 @@ CreateFn g_create;
 EvaluateFn g_evaluate;
 ReleaseFn g_release;
 ShutdownFn g_shutdown;
-Params g_params{kVtable, {}};
-void* g_feature;
-ResourceVK g_res[3];  // must stay valid while the DLL may read them
+Params g_params[CALLER_MAX_FEATURES] = {{kVtable, {}}, {kVtable, {}}, {kVtable, {}}, {kVtable, {}}};
+void* g_feature[CALLER_MAX_FEATURES];
+ResourceVK g_res[CALLER_MAX_FEATURES][3];  // must stay valid while the DLL may read them
 std::string g_error;
 
 template <class T> T proc(const char* name) { return reinterpret_cast<T>(reinterpret_cast<void*>(GetProcAddress(g_dll, name))); }
@@ -186,9 +186,10 @@ __declspec(dllexport) unsigned caller_init(const wchar_t* data_dir, VkInstance i
     return r;
 }
 
-__declspec(dllexport) unsigned caller_create(VkCommandBuffer cb, unsigned w, unsigned h, const CallerTuning* t)
+__declspec(dllexport) unsigned caller_create(VkCommandBuffer cb, unsigned slot, unsigned w, unsigned h, const CallerTuning* t)
 {
-    Params& p = g_params;
+    if (slot >= CALLER_MAX_FEATURES) return kFail;
+    Params& p = g_params[slot];
     p.setu("DLSSNR.Width", w);
     p.setu("DLSSNR.Height", h);
     p.setf("DLSSNR.ScalingRatio", 1.0f);
@@ -201,19 +202,21 @@ __declspec(dllexport) unsigned caller_create(VkCommandBuffer cb, unsigned w, uns
     p.setf("DLSSNR.LocalStructureStrength", t->local_structure);
     p.setf("DLSSNR.SkinStructureStrength", t->skin_structure);
     p.seti("DLSSNR.UseAutoMask", 1);
-    return g_create(cb, kFeatureNR, &p, &g_feature);
+    return g_create(cb, kFeatureNR, &p, &g_feature[slot]);
 }
 
-__declspec(dllexport) unsigned caller_evaluate(VkCommandBuffer cb, const CallerEval* e)
+__declspec(dllexport) unsigned caller_evaluate(VkCommandBuffer cb, unsigned slot, const CallerEval* e)
 {
-    Params& p = g_params;
-    describe(g_res[0], e->color, false);
-    describe(g_res[1], e->output, true);
+    if (slot >= CALLER_MAX_FEATURES || !g_feature[slot]) return kFail;
+    Params& p = g_params[slot];
+    ResourceVK* res = g_res[slot];
+    describe(res[0], e->color, false);
+    describe(res[1], e->output, true);
     const bool mv = e->motion.image != VK_NULL_HANDLE;
-    if (mv) describe(g_res[2], e->motion, false);
-    p.setp("DLSSNR.Color", &g_res[0]);
-    p.setp("DLSSNR.Output", &g_res[1]);
-    p.setp("DLSSNR.MVec", mv ? &g_res[2] : nullptr);
+    if (mv) describe(res[2], e->motion, false);
+    p.setp("DLSSNR.Color", &res[0]);
+    p.setp("DLSSNR.Output", &res[1]);
+    p.setp("DLSSNR.MVec", mv ? &res[2] : nullptr);
     p.setp("DLSSNR.Depth", nullptr);
     const unsigned w = e->color.width, h = e->color.height;
     for (const char* r : {"Color", "Output", "MVec"}) {
@@ -229,14 +232,17 @@ __declspec(dllexport) unsigned caller_evaluate(VkCommandBuffer cb, const CallerE
     p.seti("DLSSNR.Enabled", 1);
     p.seti("DLSSNR.Reset", int(e->reset));
     p.seti("DLSSNR.UICorrection", 0);
-    return g_evaluate(cb, g_feature, &p, nullptr);
+    return g_evaluate(cb, g_feature[slot], &p, nullptr);
 }
 
-__declspec(dllexport) unsigned caller_release()
+__declspec(dllexport) unsigned caller_release(unsigned slot)
 {
     unsigned r = kSuccess;
-    if (g_feature) r = g_release(g_feature);
-    g_feature = nullptr;
+    for (unsigned i = 0; i < CALLER_MAX_FEATURES; ++i) {
+        if ((slot < CALLER_MAX_FEATURES && i != slot) || !g_feature[i]) continue;
+        if (unsigned ri = g_release(g_feature[i]); ri != kSuccess) r = ri;
+        g_feature[i] = nullptr;
+    }
     return r;
 }
 
