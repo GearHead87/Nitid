@@ -4,6 +4,7 @@
 //
 // Plays the file with AI upscaling and frame generation, with on-screen controls (F1 lists the keys).
 #include "app.hpp"
+#include "key_bindings.hpp"
 #include "settings_options.hpp"
 
 #include <CLI/CLI.hpp>
@@ -65,7 +66,15 @@ int main(int argc, char** argv)
     cli.add_option("--test-pause", test_pauses, "Tests: pause while playing, AT:LEN = after AT s of the run, for LEN s")
         ->expected(1, -1);
     cli.add_option("--capture-prefix", o.capture_prefix, "File name prefix for --capture-at images");
+    bool print_keys = false;
+    cli.add_flag("--keys", print_keys, "Print the keys in use (defaults + keys.conf) in keys.conf form, and exit");
     CLI11_PARSE(cli, argc, argv);
+    if (print_keys) {
+        nitid_app::KeyMap keys;
+        for (const auto& w : keys.load(nitid_app::KeyMap::default_path())) std::println(stderr, "keys: {}", w);
+        std::print("{}", keys.to_text());
+        return 0;
+    }
 
     o.ui = ui == "on" ? 1 : ui == "off" ? 0 : -1;
     {

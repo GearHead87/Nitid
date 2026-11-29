@@ -7,6 +7,7 @@
 
 #include <nitid/nitid.hpp>
 
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -73,6 +74,11 @@ private:
     std::unique_ptr<nitid::Engine> engine_;
     std::unique_ptr<Overlay> overlay_;
     PlayerUi ui_;
+    KeyMap keys_;
+    std::string last_preset_;  // next-preset (K) goes on from here
+    void next_preset();
+    double clock_now() const;
+    std::chrono::steady_clock::time_point t_start_ = std::chrono::steady_clock::now();
     nitid::SourceInfo source_;
     bool has_source_ = false;
     bool ended_ = false;

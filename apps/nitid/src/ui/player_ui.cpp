@@ -122,6 +122,15 @@ UiActions PlayerUi::draw(nitid::Engine& e, nitid::Settings& s, const nitid::Sour
                          double now_s, const std::string& error)
 {
     UiActions a;
+    if (now_s < notice_until_s_) {  // (shown even when the controls are hidden)
+        const ImGuiViewport* nvp = ImGui::GetMainViewport();
+        ImGui::SetNextWindowPos(ImVec2(nvp->Pos.x + nvp->Size.x * 0.5f, nvp->Pos.y + ImGui::GetFontSize()), ImGuiCond_Always, ImVec2(0.5f, 0));
+        ImGui::SetNextWindowBgAlpha(0.6f);
+        ImGui::Begin("##notice", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
+                                              ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
+        ImGui::TextUnformatted(notice_.c_str());
+        ImGui::End();
+    }
     if (!state_.visible) {
         controls_shown_ = false;
         return a;
@@ -635,16 +644,19 @@ void PlayerUi::help_panel()
         return;
     }
     if (ImGui::BeginTable("keys", 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
-        for (const auto& b : key_bindings()) {
-            if (b.keys.empty()) continue;
+        const KeyMap defaults;
+        for (const auto& act : actions()) {
+            const std::string k = (keys_ ? *keys_ : defaults).keys_text(act.action);
+            if (k.empty()) continue;
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(b.keys.data(), b.keys.data() + b.keys.size());
+            ImGui::TextUnformatted(k.c_str());
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(b.help.data(), b.help.data() + b.help.size());
+            ImGui::TextUnformatted(act.help.data(), act.help.data() + act.help.size());
         }
         ImGui::EndTable();
     }
+    dim_text("Change keys in " + KeyMap::default_path() + " (nitid --keys prints the current ones).");
     dim_text("Mouse: move to show the controls, double-click for fullscreen, drop a file to open it.");
     ImGui::End();
 }

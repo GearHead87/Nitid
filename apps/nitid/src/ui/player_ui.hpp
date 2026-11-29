@@ -4,6 +4,8 @@
 // volume, panel buttons), a settings panel (upscaling, frame generation, sound), a stats panel and a help panel.
 // The bar hides itself while the video plays and the mouse is still. Drawn between Overlay::begin_frame() and
 // end_frame().
+#include "key_bindings.hpp"
+
 #include <nitid/nitid.hpp>
 
 #include <optional>
@@ -37,6 +39,9 @@ public:
     void note_mouse_activity(double now_s) { last_activity_s_ = now_s; }
     bool controls_shown() const { return controls_shown_; }  // the app hides the mouse pointer when false
     UiState& state() { return state_; }
+    void set_keys(const KeyMap* keys) { keys_ = keys; }  // for the help panel
+    // A short message shown at the top of the window for a few seconds ("preset: Film", "recording ...").
+    void notice(std::string text, double now_s) { notice_ = std::move(text), notice_until_s_ = now_s + 2.5; }
 
 private:
     void control_bar(nitid::Engine& e, const nitid::SourceInfo& src, bool ended, bool fullscreen, UiActions& a);
@@ -50,6 +55,9 @@ private:
     double last_activity_s_ = 0;
     bool controls_shown_ = true;
     double last_seek_s_ = -1;  // throttles seeking while the seek bar is dragged
+    const KeyMap* keys_ = nullptr;
+    std::string notice_;
+    double notice_until_s_ = 0;
     // Presets section
     std::vector<std::string> presets_;
     bool presets_loaded_ = false;

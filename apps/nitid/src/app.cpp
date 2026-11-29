@@ -23,11 +23,11 @@ double seconds_since(clock_type::time_point t0)
     return std::chrono::duration<double>(clock_type::now() - t0).count();
 }
 
-void print_help()
+void print_help(const KeyMap& keys)
 {
-    std::println("Keys (F1 shows them in the window):");
-    for (const auto& b : key_bindings())
-        if (!b.keys.empty()) std::println("  {:<12} {}", b.keys, b.help);
+    std::println("Keys (F1 shows them in the window; change them in {}):", KeyMap::default_path());
+    for (const auto& a : actions())
+        if (auto k = keys.keys_text(a.action); !k.empty()) std::println("  {:<14} {}", k, a.help);
 }
 
 // Keys that repeat while held (seeking, volume); everything else acts once per press.
@@ -134,6 +134,31 @@ void App::show_open_dialog(FileKind kind)
         this, window_, kind == FileKind::Lut ? luts : videos, 2, nullptr, false);
 }
 
+double App::clock_now() const { return seconds_since(t_start_); }
+
+void App::next_preset()
+{
+    const auto names = nitid::list_presets();
+    if (names.empty()) {
+        ui_.notice("no presets saved yet (Settings panel: Presets)", clock_now());
+        return;
+    }
+    auto it = std::upper_bound(names.begin(), names.end(), last_preset_);
+    if (it == names.end()) it = names.begin();
+    nitid::Settings t;
+    std::string err;
+    if (!nitid::load_preset(*it, t, &err)) {
+        ui_.notice(err, clock_now());
+        return;
+    }
+    t.compare = settings_.compare;
+    settings_ = t;
+    last_preset_ = *it;
+    apply_settings();
+    std::println("Preset: {}", *it);
+    ui_.notice("preset: " + *it, clock_now());
+}
+
 void App::apply_settings()
 {
     engine_->set_settings(settings_);
@@ -147,6 +172,9 @@ int App::run()
         return 1;
     }
     dialog_event_ = SDL_RegisterEvents(1);
+    // Keys: the defaults, changed by keys.conf (read after SDL_Init: key names need it).
+    for (const auto& w : keys_.load(KeyMap::default_path())) std::println(stderr, "keys: {}", w);
+    ui_.set_keys(&keys_);
 
     // Engine first (no window yet): its Vulkan instance needs SDL's surface extensions.
     Uint32 n = 0;
@@ -206,9 +234,10 @@ int App::run()
     else if (!opts_.file.empty() && open(opts_.file) && opts_.start_s > 0) engine_->seek(opts_.start_s);
     SDL_SyncWindow(window_);
     sync_display();
-    print_help();
+    print_help(keys_);
 
-    const auto t_start = clock_type::now();
+    t_start_ = clock_type::now();
+    const auto t_start = t_start_;
     auto t_title = t_start, t_stats = t_start;
     bool first_frame = true;
     const bool captures_requested = !opts_.capture_at.empty();
@@ -234,7 +263,7 @@ int App::run()
                 case SDL_EVENT_QUIT: running_ = false; break;
                 case SDL_EVENT_KEY_DOWN:
                     if (overlay_->wants_keyboard()) break;
-                    if (auto a = action_for_key(ev.key.key); a && (!ev.key.repeat || repeats(*a))) handle(*a);
+                    if (auto a = keys_.action_for(ev.key.key); a && (!ev.key.repeat || repeats(*a))) handle(*a);
                     break;
                 case SDL_EVENT_MOUSE_MOTION: ui_.note_mouse_activity(now); break;
                 case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -276,7 +305,7 @@ int App::run()
         }
         if (!opts_.test_keys.empty() && now >= opts_.test_keys.front().first) {
             const std::string& name = opts_.test_keys.front().second;
-            if (auto a = action_for_key(SDL_GetKeyFromName(name.c_str()))) {
+            if (auto a = keys_.action_for(SDL_GetKeyFromName(name.c_str()))) {
                 std::println("test key {} at {:.2f} s", name, engine_->position());
                 handle(*a);
             } else {
@@ -338,6 +367,7 @@ void App::handle(Action a)
         case Action::Quit: running_ = false; return;
         case Action::OpenFile: show_open_dialog(FileKind::Video); return;
         case Action::CaptureScreen: open_live(""); return;
+        case Action::NextPreset: next_preset(); return;
         case Action::ToggleUi: ui_.state().visible = !ui_.state().visible; return;
         case Action::ToggleStatsPanel: ui_.state().show_stats = !ui_.state().show_stats; return;
         case Action::ToggleSettingsPanel: ui_.state().show_settings = !ui_.state().show_settings; return;
