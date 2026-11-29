@@ -18,7 +18,9 @@ apt-get install -y --no-install-recommends \
   zlib1g-dev \
   libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
   libwayland-dev libxkbcommon-dev wayland-protocols libdecor-0-dev libegl-dev \
-  libdbus-1-dev libudev-dev libpipewire-0.3-dev libpulse-dev libasound2-dev
+  libdbus-1-dev libudev-dev libpipewire-0.3-dev libpulse-dev libasound2-dev \
+  g++-mingw-w64-x86-64-posix
+# (MinGW: the DLSS 5 helper is a small Windows program that runs under Proton.)
 
 # NVIDIA's CUDA apt repository: only nvcc and the driver API headers + link stub (not the whole toolkit).
 if ! dpkg -s cuda-keyring >/dev/null 2>&1; then
