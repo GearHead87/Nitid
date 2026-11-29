@@ -8,6 +8,39 @@ release workflow puts that section at the top of the GitHub release, followed by
 
 ## [Unreleased]
 
+Phase 7, part 2: **`nitid-qt`**, the player with a Qt Quick interface, next to `nitid` (which keeps its Dear ImGui
+overlay). Same engine, same player logic, same options, keys, presets and picture. Test results:
+[tests/v0.10](https://github.com/GearHead87/Nitid/blob/main/tests/v0.10/README.md).
+
+### Added
+- **`nitid-qt`** (`bin/nitid-qt`): a desktop-style interface in Qt Quick (QML).
+  - **Controls:** a control bar (play / pause, seek bar, volume, record, panels, fullscreen; screen capture: what
+    is captured and "Change..."), a settings panel with every section of `nitid`'s (presets, upscaling, clean-up,
+    DLSS 5 with layer tabs, picture, output, frame generation, view, screen capture, sound), the stats and keys
+    panels, on-screen notices, the compare line, file dialogs (the desktop's own), drag and drop.
+  - **The same as `nitid`:** command-line options, keys.conf, presets and all test hooks (shared player logic,
+    `apps/core`). Without controls its picture is bit for bit `nitid`'s.
+  - **How it draws:** Qt Quick runs on Nitid's own Vulkan device; the engine draws each frame into an image (texture
+    output, 0.9) that Qt shows under the controls. The engine is used only on Qt's render thread.
+- **Arch Linux build** (`packaging/arch`, also in CI and required for releases): Nitid compiled from source against
+  Arch's own packages (newest GCC, CUDA, FFmpeg, SDL3, Qt), so newer tools can't break the build unnoticed.
+
+### Changed
+- **Release tarball:** includes Qt 6.12.1 for `nitid-qt` (built from Qt's sources, LGPL-3.0, Vulkan only: no OpenGL,
+  widgets, ICU or OpenSSL; libraries in `lib/`, plugins and QML modules in `lib/qt6/`). The tarball is 38 MB (was
+  13 MB). From the system `nitid-qt` needs fontconfig, freetype, xkbcommon and the Wayland client libraries (X11
+  sessions: the xcb libraries), standard on desktops.
+- **Building:** `NITID_BUILD_QT` (on; skipped with a warning when Qt 6.7+ is missing), `NITID_DEPLOY_QT` (copies Qt
+  into the install prefix, for the tarball).
+
+### Known limits
+- **`nitid-qt` timing:** Qt owns the swapchain, so the engine can't see when frames reach the screen: missed
+  refreshes are counted from the gaps between frames, and the A/V-sync and capture-to-screen delays use an estimate
+  (3 refreshes).
+- **Qt 6.12.0 (some distros) prints its own Vulkan validation messages** with `--validation`
+  (`VUID-VkImageCreateInfo-initialLayout-12478`); fixed in Qt; harmless. The bundled Qt is 6.12.1.
+- **CI:** a change to the bundled-library build rebuilds Qt there once (about 40 minutes).
+
 ## [0.9.0] - 2026-11-29
 
 Phase 7, part 1: the groundwork for `nitid-qt`, a second desktop app with a Qt Quick interface next to `nitid`.

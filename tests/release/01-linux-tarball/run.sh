@@ -33,7 +33,7 @@ unset LD_LIBRARY_PATH NITID_VFX_DIR NITID_DLSS_DIR NITID_DLSS_MODULE NITID_DLSS5
 echo
 echo "### Host libraries the binaries resolve (outside lib/)"
 echo '```'
-ldd "$app/bin/nitid" "$app/bin/nitid-cli" | grep '=>' | grep -v "$app" | awk '{print $1, $3}' | sort -u
+ldd "$app/bin/nitid" "$app/bin/nitid-cli" "$app/bin/nitid-qt" | grep '=>' | grep -v "$app" | awk '{print $1, $3}' | sort -u
 echo '```'
 
 echo
@@ -121,6 +121,30 @@ echo "== presets (0.8+): save with nitid-cli, start the player with it"
 timeout 40 "$app/bin/nitid" "$media/lq_540p.mp4" --preset Rel --quit-after 3 2>&1 | grep -E '^(Upscale|Picture|FrameGen):' || true
 echo "== no file (open screen), 3 s"
 timeout 40 "$app/bin/nitid" --quit-after 3 >/dev/null 2>&1 && echo "ran, exit 0"
+echo '```'
+
+echo
+echo "### nitid-qt from the tarball (0.10+: bundled Qt, Wayland session)"
+echo '```'
+echo "Qt from: $(ldd "$app/bin/nitid-qt" | grep -oE 'libQt6Quick\.so\.6 => [^ ]+' | sed "s|$app|\$APP|")"
+echo "== sintel_trailer-1080p.mp4, VSR + frame gen per refresh, sound, controls + settings panel, 8 s"
+QT_FORCE_STDERR_LOGGING=1 timeout 60 "$app/bin/nitid-qt" "$media/sintel_trailer-1080p.mp4" --start 14 --quit-after 8 --volume 0.2 \
+  --ui on --test-panel settings >"$tmp/qt1.log" 2>&1; echo "exit $?"
+grep -E '^(Sound|Display|Upscale|FrameGen):' "$tmp/qt1.log" || true
+echo "  Qt warnings: $(grep -cE '^qrc:|^qml:|QQmlApplication|qt\.[a-z.]+:' "$tmp/qt1.log" || true)"
+echo "== two DLSS 5 layers, recording, 8 s"
+timeout 60 "$app/bin/nitid-qt" "$media/sintel_trailer-1080p.mp4" --enhance-layer default --enhance-layer style=cinematic --start 14 \
+  --record "$tmp/qtrec.mkv" --quit-after 8 --volume 0.2 2>&1 | grep -E 'DLSS 5: ready|^Recording|^(Display|Enhance):' | sed "s|$tmp|\$TMP|g; s/^.*DLSS 5: /DLSS 5: /" || true
+echo "  file: $(ffprobe -v error -select_streams v:0 -count_packets -show_entries stream=codec_name,width,height,nb_read_packets -of csv=p=0 "$tmp/qtrec.mkv"), sound $(ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of csv=p=0 "$tmp/qtrec.mkv")"
+echo "  helper processes left: $(pgrep -fc '[n]itid-dlss5-helper' || true)"
+echo "== the picture: tarball nitid-qt vs tarball nitid (frame gen off, 540p VSR to 1280x720, at 3.5 s)"
+for b in nitid nitid-qt; do
+  timeout 60 "$app/bin/$b" "$media/lq_540p.mp4" --width 1280 --height 720 --no-audio --frame-gen off --capture-at 3.5 \
+    --capture-prefix "$tmp/pic-$b" >/dev/null 2>&1
+done
+cmp -s "$tmp/pic-nitid_3.50s.ppm" "$tmp/pic-nitid-qt_3.50s.ppm" && echo "identical (bit for bit)" || echo "DIFFERENT"
+echo "== no file (open screen), 3 s"
+timeout 40 "$app/bin/nitid-qt" --quit-after 3 >/dev/null 2>&1 && echo "ran, exit 0"
 echo '```'
 
 echo

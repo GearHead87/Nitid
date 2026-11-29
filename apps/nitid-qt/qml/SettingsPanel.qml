@@ -134,28 +134,21 @@ Panel {
         Layout.fillWidth: true
         RowLayout {
             Layout.fillWidth: true
-            TabBar {
+            // One button per layer; the highlighted one is the layer shown below. (Not a TabBar: it moves its current
+            // tab by itself when tabs are added, and then showed a different layer than the one highlighted.)
+            RowLayout {
                 id: layerTabs
                 Layout.fillWidth: true
-                // The layer shown: set by the user (or after add / copy / remove), kept in range; a TabBar can move its
-                // current tab by itself when the Repeater adds tabs.
-                property int shown: 0
-                currentIndex: shown
-                Connections {
-                    target: nitid
-                    function onStateChanged() {
-                        if (layerTabs.shown >= nitid.layers.length) layerTabs.shown = Math.max(0, nitid.layers.length - 1)
-                        if (layerTabs.currentIndex !== layerTabs.shown) layerTabs.currentIndex = layerTabs.shown
-                    }
-                }
+                spacing: 2
+                property int shown: 0  // set by the user, or after add / copy / remove
                 Repeater {
                     model: nitid.layers.length
-                    TabButton {
+                    Btn {
                         required property int index
-                        focusPolicy: Qt.NoFocus
-                        onClicked: layerTabs.shown = index
-                        font.pixelSize: Theme.font
+                        Layout.fillWidth: true
+                        highlighted: index === layerTabs.shown
                         text: "Layer " + (index + 1) + (nitid.layers[index] && !nitid.layers[index].enabled ? " (off)" : "")
+                        onClicked: layerTabs.shown = index
                     }
                 }
             }
