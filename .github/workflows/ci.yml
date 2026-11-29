@@ -2,6 +2,7 @@ name: CI
 
 # Every push to main and every pull request: build the Linux release tarball, run the unit tests, check its
 # dependencies and that it starts on Ubuntu, Debian, Fedora and Arch. The tarball is kept as a build artifact.
+# Also builds Nitid from source on Arch Linux against Arch's own (newest) libraries.
 
 on:
   push:
@@ -22,3 +23,7 @@ jobs:
   linux:
     name: Linux
     uses: ./.github/workflows/build-linux.yml
+
+  arch:
+    name: Arch Linux
+    uses: ./.github/workflows/build-arch.yml

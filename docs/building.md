@@ -64,7 +64,8 @@ Environment: `NITID_LOG=debug` (more log, e.g. each scene cut), `NITID_VFX_DIR=/
 ## Release builds
 
 `packaging/linux/docker-build.sh` builds the release tarball (bundled FFmpeg/SDL3) in Docker, like GitHub
-Actions does. See [releasing.md](releasing.md).
+Actions does. `packaging/arch/docker-build.sh` builds from source on Arch Linux against Arch's own packages (also in
+CI). See [releasing.md](releasing.md).
 
 ## Tests
 

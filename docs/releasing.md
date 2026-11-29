@@ -26,10 +26,11 @@ Before a release, run the GPU test on a machine with an NVIDIA RTX GPU (CI runne
 |---|---|
 | Preflight | Tag format; tag matches the CMake versions and CHANGELOG has its section ([check-version.sh](../scripts/check-version.sh)); tag is on `main`; finds the previous release (a normal release skips release candidates) |
 | Build | [build-linux.yml](../.github/workflows/build-linux.yml): builds the tarball on Ubuntu 24.04, unit tests, dependency check, starts it on Ubuntu 24.04, Debian 13, Fedora and Arch |
+| Arch Linux | [build-arch.yml](../.github/workflows/build-arch.yml): builds Nitid from source on Arch against Arch's own packages (newest GCC, CUDA, FFmpeg, SDL3), unit tests, start check, standalone app builds. Not shipped; publishing waits for it |
 | Release notes | [release-notes.sh](../scripts/release-notes.sh): the version's CHANGELOG section, install steps, every commit since the previous release (folded), compare link |
 | Publish | `SHA256SUMS`, build provenance attestation, draft release with the files, then published (only for tags) |
 
-[ci.yml](../.github/workflows/ci.yml) runs the same build on every push to `main` and on pull requests.
+[ci.yml](../.github/workflows/ci.yml) runs the same two builds on every push to `main` and on pull requests.
 
 ## The tarball
 
@@ -84,6 +85,23 @@ packaging/linux/docker-build.sh [output dir]     # default out/
   `nitid-release-work`, so later builds take about a minute. Nothing large is written into the repo, only
   the tarball in `out/` (git-ignored).
 - To free the space: `docker volume rm nitid-release-work` (the next build redoes FFmpeg/SDL3, about 5 minutes).
+
+## Building on Arch Linux (Docker)
+
+```sh
+packaging/arch/docker-build.sh [--update]       # --update: rebuild the image with Arch's latest packages
+```
+
+- Compiles Nitid from source against Arch's own packages, the newest compiler and libraries (Ubuntu 24.04 has the
+  oldest): the check that newer tools don't break the build. The same script runs in CI
+  ([build-arch.yml](../.github/workflows/build-arch.yml)). Makes no tarball.
+- Uses the image `nitid-build:arch` ([Dockerfile](../packaging/arch/Dockerfile),
+  [install-build-deps.sh](../packaging/arch/install-build-deps.sh): Arch's cuda, ffmpeg, sdl3, cli11, vulkan-headers,
+  mingw-w64-gcc). Arch's CUDA package is a 2.8 GB download; the image drops the CUDA libraries Nitid doesn't use and
+  the package cache. Rebuilt when those files change, or with `--update`.
+- The build lives in the Docker volume `nitid-arch-work`; remove it with `docker volume rm nitid-arch-work`.
+- Arch changes every day, so this build can fail because of an Arch update rather than a Nitid change: that is what
+  it is there to catch. Run it before pushing changes to dependencies or build files.
 
 ## Updating a pinned version
 
