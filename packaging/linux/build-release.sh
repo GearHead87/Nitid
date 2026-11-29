@@ -51,6 +51,7 @@ PKG_CONFIG_PATH="$deps/lib/pkgconfig" cmake -S "$repo" -B "$build" -G Ninja \
   -DNITID_VFX_INCLUDE_DIR="$vfx_inc" -DNITID_VFX_RUNTIME_DIR= \
   -DNITID_DLSS_SDK_DIR="$dlss_sdk" -DNITID_DLSS_SDK_VERSION="$DLSS_SDK_VERSION" -DNITID_DLSS_RUNTIME_DIR= \
   -DNITID_DLSS5_DEV_HELPER_DIR= \
+  -DNITID_BUILD_QT=OFF \
   -DNITID_BUILD_TESTS=ON
 cmake --build "$build"
 [ -f "$build/libnitid/libnitid-dlss.so" ] || { echo "the DLSS module was not built" >&2; exit 1; }

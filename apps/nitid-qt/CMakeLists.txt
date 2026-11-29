@@ -21,6 +21,9 @@ if(NOT TARGET nitid_app_core)
 endif()
 
 qt_standard_project_setup(REQUIRES 6.7)
+if(QT_KNOWN_POLICY_QTP0004)
+  qt_policy(SET QTP0004 NEW)  # (Qt 6.8+) qmldir files for QML subfolders
+endif()
 
 qt_add_executable(nitid-qt
   src/main.cpp            # start-up: Qt on the engine's Vulkan device

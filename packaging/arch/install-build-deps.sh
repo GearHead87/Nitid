@@ -12,9 +12,11 @@ pacman -Syu --noconfirm --needed \
   cuda \
   vulkan-headers vulkan-icd-loader \
   ffmpeg sdl3 cli11 \
+  qt6-base qt6-declarative \
   libpipewire dbus zlib \
   mingw-w64-gcc
 # cuda: nvcc for Nitid's PTX kernels and the driver API link stub (the image has no NVIDIA driver).
+# qt6-base, qt6-declarative: nitid-qt (Qt Quick).
 # mingw-w64-gcc: the DLSS 5 helper is a small Windows program that runs under Proton.
 
 # Keep the image small: CUDA's math libraries (cuBLAS, cuFFT, ... ~4 GB) are not used by Nitid (it needs nvcc, the

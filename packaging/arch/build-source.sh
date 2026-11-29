@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds Nitid from source on Arch Linux against the distro's libraries and checks it: compile everything (engine,
-# DLSS module, DLSS 5 helper, both apps, unit tests), run the unit tests, start both programs, and build the apps
+# DLSS module, DLSS 5 helper, nitid, nitid-cli, nitid-qt against Arch's Qt, unit tests), run the unit tests, start both programs, and build the apps
 # standalone against the installed engine.
 #
 #   packaging/arch/build-source.sh <work dir>
@@ -24,7 +24,7 @@ version=$(sed -nE 's/^project\(nitid_superbuild VERSION ([0-9.]+).*/\1/p' "$repo
 echo ">> Nitid $version, Arch Linux build from source"
 echo "   gcc $(gcc -dumpfullversion), nvcc $(nvcc --version | grep -oP 'release \K[0-9.]+'), cmake $(cmake --version | head -1 | cut -d' ' -f3),"
 echo "   FFmpeg (libavcodec $(pkg-config --modversion libavcodec)), SDL $(pkg-config --modversion sdl3), Vulkan headers $(pacman -Q vulkan-headers | cut -d' ' -f2),"
-echo "   CLI11 $(pacman -Q cli11 | cut -d' ' -f2), MinGW $(x86_64-w64-mingw32-g++ -dumpversion)"
+echo "   CLI11 $(pacman -Q cli11 | cut -d' ' -f2), Qt $(pacman -Q qt6-declarative | cut -d' ' -f2), MinGW $(x86_64-w64-mingw32-g++ -dumpversion)"
 
 # --- NVIDIA SDK headers (VFX) and DLSS SDK, pinned commits: sets $vfx_inc and $dlss_sdk -------------------
 source "$repo/packaging/linux/fetch-nvidia-sdks.sh"
@@ -43,6 +43,7 @@ cmake -S "$repo" -B "$build" -G Ninja \
   -DNITID_VFX_INCLUDE_DIR="$vfx_inc" -DNITID_VFX_RUNTIME_DIR= \
   -DNITID_DLSS_SDK_DIR="$dlss_sdk" -DNITID_DLSS_SDK_VERSION="$DLSS_SDK_VERSION" -DNITID_DLSS_RUNTIME_DIR= \
   -DNITID_DLSS5_DEV_HELPER_DIR= \
+  -DNITID_BUILD_QT=ON -DNITID_REQUIRE_QT=ON \
   -DNITID_BUILD_TESTS=ON
 cmake --build "$build"
 [ -f "$build/libnitid/libnitid-dlss.so" ] || { echo "the DLSS module was not built" >&2; exit 1; }
@@ -52,7 +53,8 @@ ctest --test-dir "$build" --output-on-failure
 # --- the programs start (no GPU here: the CUDA stub stands in for the driver) --------------------------------
 run() { LD_LIBRARY_PATH="$stub_dir" "$@"; }
 echo ">> start check"
-echo "   nitid $(run "$build/apps/nitid/nitid" --version), nitid-cli $(run "$build/apps/nitid-cli/nitid-cli" --version)"
+echo "   nitid $(run "$build/apps/nitid/nitid" --version), nitid-cli $(run "$build/apps/nitid-cli/nitid-cli" --version), nitid-qt $(run "$build/apps/nitid-qt/nitid-qt" --version)"
+run "$build/apps/nitid-qt/nitid-qt" --help >/dev/null
 run "$build/apps/nitid/nitid" --help >/dev/null
 run "$build/apps/nitid/nitid" --keys >/dev/null
 run "$build/apps/nitid-cli/nitid-cli" --help >/dev/null
@@ -61,7 +63,7 @@ run "$build/apps/nitid-cli/nitid-cli" --help >/dev/null
 echo ">> standalone app builds"
 rm -rf "$prefix"
 cmake --install "$build" >/dev/null
-for app in nitid nitid-cli; do
+for app in nitid nitid-cli nitid-qt; do
   cmake -S "$repo/apps/$app" -B "$work/standalone-$app" -G Ninja -DCMAKE_PREFIX_PATH="$prefix" \
     -DCMAKE_EXE_LINKER_FLAGS="-Wl,-rpath-link,$stub_dir" >/dev/null
   cmake --build "$work/standalone-$app" >/dev/null
