@@ -1,4 +1,4 @@
-# nitid: the GUI player (SDL3 window, Dear ImGui on-screen controls).
+# nitid: the GUI player (SDL3 window, Dear ImGui on-screen controls) on the shared player logic (apps/core).
 #
 # Talks to the engine only through libnitid's public API. Builds inside the
 # top-level project, or standalone against an installed libnitid:
@@ -16,7 +16,11 @@ endif()
 
 find_package(SDL3 REQUIRED CONFIG)
 find_package(Vulkan REQUIRED)   # ImGui's Vulkan backend
-find_package(CLI11 REQUIRED CONFIG)
+
+# The player logic shared with nitid-qt (apps/core).
+if(NOT TARGET nitid_app_core)
+  add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../core ${CMAKE_CURRENT_BINARY_DIR}/core)
+endif()
 
 # Dear ImGui (MIT): pinned release, downloaded at configure time and compiled in. Offline builds:
 #   -DFETCHCONTENT_SOURCE_DIR_IMGUI=/path/to/imgui-1.93.0
@@ -41,14 +45,12 @@ target_link_libraries(nitid_imgui PUBLIC SDL3::SDL3 Vulkan::Vulkan)
 set_target_properties(nitid_imgui PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_executable(nitid-gui
-  src/main.cpp            # command line options
-  src/app.cpp             # window + render loop
-  src/key_bindings.cpp    # keyboard shortcuts
-  src/ui/stats_text.cpp   # title / terminal stats
+  src/main.cpp            # entry point (options: apps/core)
+  src/app.cpp             # SDL window, events, render loop around the shared Player
   src/ui/overlay.cpp      # Dear ImGui setup, drawn through the engine's overlay hook
   src/ui/player_ui.cpp    # control bar, settings / stats / help panels
 )
-target_include_directories(nitid-gui PRIVATE src ${CMAKE_CURRENT_SOURCE_DIR}/../common)  # common: options shared with nitid-cli
+target_include_directories(nitid-gui PRIVATE src)
 target_compile_options(nitid-gui PRIVATE -Wall -Wextra)
 
 set_target_properties(nitid-gui PROPERTIES
@@ -57,7 +59,7 @@ set_target_properties(nitid-gui PROPERTIES
 )
 
 target_compile_features(nitid-gui PRIVATE cxx_std_23)
-target_link_libraries(nitid-gui PRIVATE nitid::nitid SDL3::SDL3 CLI11::CLI11 nitid_imgui)
+target_link_libraries(nitid-gui PRIVATE nitid_app_core nitid::nitid SDL3::SDL3 nitid_imgui)
 
 install(TARGETS nitid-gui RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES ${imgui_SOURCE_DIR}/LICENSE.txt DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/nitid/licenses/imgui)

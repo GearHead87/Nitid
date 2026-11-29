@@ -172,7 +172,7 @@ FFmpeg/NVDEC ─► NV12 (CUDA) ─►     Pipeline::produce(next grid position)
 | Audio + A/V sync (1) | ✅ 0.2: `libnitid/src/audio/` | the picture leads, the sound follows (resampling) |
 | ImGui overlay (1) | ✅ 0.2: `apps/nitid/src/ui/` + `Engine::set_overlay` | dynamic rendering after the blit |
 | NIS / FSR 1 (1) | ✅ 0.2: `gpu/spatial_scaler.*`, `kernels/scale.cu` | CUDA ports; NIS ≤ 2x |
-| Presets, hotkeys (5) | ✅ 0.8: `settings.cpp` / `presets.cpp` (key = value files), `apps/nitid/src/key_bindings.*` (keys.conf) | gamepad: postponed (SDL3 gamepad → the same actions) |
+| Presets, hotkeys (5) | ✅ 0.8: `settings.cpp` / `presets.cpp` (key = value files), `apps/core/src/key_bindings.*` (keys.conf; in `apps/nitid/src` until 0.9) | gamepad: postponed (SDL3 gamepad → the same actions) |
 | Picture adjustments (5) | ✅ 0.8: `gpu/adjuster.*`, `kernels/adjust.cu` | FXAA, RCAS, colour, 3D LUT; SMAA not done |
 | TrueHDR / HDR output (2, postponed) | `vfx/true_hdr.*`; HDR10 swapchain in `output/` | Settings gains HDR fields |
 | Screen capture (3) | ✅ 0.4: `input/pipewire_capture.*`, `input/screencast_portal.*` | DMA-BUF → Vulkan → CUDA, 0.33 ms per 1440p frame |

@@ -1,4 +1,4 @@
-#include "ui/stats_text.hpp"
+#include "stats_text.hpp"
 
 #include <format>
 

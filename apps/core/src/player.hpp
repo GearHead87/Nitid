@@ -1,0 +1,112 @@
+#pragma once
+
+// The player logic shared by the GUI apps (nitid with Dear ImGui, nitid-qt with Qt Quick): it owns the engine and
+// does everything that is not drawing or window handling: opening files and live input, the actions behind the
+// keys, presets, recording and the virtual camera, notices, the window title text, the terminal output, and the
+// test hooks (--capture-at, --test-seek, --test-key, --test-pause, --quit-after).
+//
+// An app creates the window, calls create_engine() / attach_window on the engine / configure_engine() / start(),
+// then once per display refresh: before_render(), engine().render_frame(), after_render(). Actions that belong to
+// the app (quit, the file dialog, fullscreen, its panels) come back through Hooks::app_action.
+#include "app_options.hpp"
+#include "key_bindings.hpp"
+
+#include <nitid/nitid.hpp>
+
+#include <chrono>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace nitid_app {
+
+class Player {
+public:
+    struct Hooks {
+        // Actions the app owns: Quit, OpenFile, ToggleFullscreen, ToggleUi, ToggleStatsPanel, ToggleSettingsPanel,
+        // ShowHelp.
+        std::function<void(Action)> app_action;
+        // A short message for the screen ("preset: Film", "recording ...").
+        std::function<void(const std::string&)> notice;
+        // title() changed (a file opened, settings changed, twice a second while playing).
+        std::function<void()> title_changed;
+        // A file opened (the app may fit its window to the video).
+        std::function<void(const nitid::SourceInfo&)> file_opened;
+    };
+
+    Player(AppOptions options, Hooks hooks);
+    ~Player();
+    Player(const Player&) = delete;
+    Player& operator=(const Player&) = delete;
+
+    // Keys: the defaults, changed by keys.conf (SDL must be initialised: key names need it). Prints the warnings.
+    void load_keys();
+    // Creates the engine (prints the GPU and what it can do). instance_extensions: what the app's window needs.
+    nitid::Engine& create_engine(const std::vector<std::string>& instance_extensions);
+    // After the engine has its output (attach_window): settings, volume, sound delay, compare line.
+    void configure_engine();
+    // Opens what the command line asked for (file / screen capture / PipeWire), starts recording and the camera
+    // if asked, and prints the keys. Starts the run clock (now()).
+    void start();
+
+    // Once per display refresh, before rendering: notices for a recording / camera the engine ended, test hooks.
+    void before_render();
+    // After rendering (playing: what render_frame() returned). Returns false when the app should quit (end of
+    // video with --exit-at-end, --quit-after, the last --capture-at image saved).
+    bool after_render(bool playing);
+    // Prints the final report (when the app quits).
+    void finish();
+
+    // Does an action: the player's own, or Hooks::app_action for the app's.
+    void dispatch(Action a);
+    bool open_file(const std::string& path);
+    void open_live(const std::string& pipewire_target);  // empty: screen capture through the portal
+    void toggle_record(const std::string& path = {});    // empty: a new file in the recordings folder
+    void toggle_camera();
+    void next_preset();
+    void set_lut(const std::string& path);
+    void apply_settings();  // after changing settings()
+
+    nitid::Engine& engine() { return *engine_; }
+    nitid::Settings& settings() { return settings_; }
+    const AppOptions& options() const { return opts_; }
+    const KeyMap& keys() const { return keys_; }
+    const nitid::SourceInfo* source() const { return has_source_ ? &source_ : nullptr; }
+    bool has_source() const { return has_source_; }
+    bool ended() const { return ended_; }
+    const std::string& error() const { return error_; }  // last error, shown until the next file opens
+    std::string title() const;                             // window title: "Nitid" or the video and what runs
+    double now() const;                                    // seconds since start()
+
+private:
+    void notice(const std::string& text);
+    void title_changed();
+    bool handle(Action a);  // false: not the player's
+
+    using clock_type = std::chrono::steady_clock;
+    AppOptions opts_;
+    Hooks hooks_;
+    std::unique_ptr<nitid::Engine> engine_;
+    KeyMap keys_;
+    nitid::Settings settings_;
+    nitid::FrameGen last_frame_gen_ = nitid::FrameGen::VfxFrameGen;  // G turns this back on
+    std::string last_preset_;  // next-preset (K) goes on from here
+    nitid::SourceInfo source_;
+    bool has_source_ = false;
+    bool ended_ = false;
+    std::string error_;
+    bool was_camera_ = false;
+    bool was_recording_ = false;  // to notice when the engine ends a recording (seek, size change)
+    // Run state
+    clock_type::time_point t_start_ = clock_type::now(), t_title_ = t_start_, t_stats_ = t_start_;
+    bool first_frame_ = true;
+    bool captures_requested_ = false;
+    bool exit_at_end_ = false;
+    int frames_after_capture_ = 0;
+};
+
+// ~/Videos (XDG_VIDEOS_DIR from user-dirs.dirs) + /Nitid: where F9 recordings go.
+std::string default_record_dir();
+
+} // namespace nitid_app

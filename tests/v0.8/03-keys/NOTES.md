@@ -11,7 +11,7 @@
 
 ## What was built
 
-- **[key_bindings.hpp](../../../apps/nitid/src/key_bindings.hpp):**
+- **[key_bindings.hpp](../../../apps/core/src/key_bindings.hpp)** (in `apps/nitid/src` in 0.8, moved to the shared app core in 0.9):
   - **Actions:** every action has a name, a help text and up to two default keys.
   - **Key map:** `KeyMap` holds the keys in use. It reads keys.conf with SDL's key names (A, Space, Left, F11, PageUp, [ ...; `Comma` for ,).
 - **Mistakes in the file:** a line with an unknown action or key changes nothing and gives a warning, printed at start. A key given to a

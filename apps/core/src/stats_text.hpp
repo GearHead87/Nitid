@@ -1,7 +1,7 @@
 #pragma once
 
 // Text views of engine state: window title, one-line stats, multi-line report.
-// (The ImGui overlay replaces the title display later; these stay for the terminal.)
+// Shared by the GUI apps (window title, terminal output).
 #include <nitid/nitid.hpp>
 
 #include <string>
