@@ -20,7 +20,46 @@ shader logic, and runs on NVIDIA's Linux SDKs.
 | Nitid 0.6 (DLSS 5) | ✅ Done (2026-11-29): DLSS Neural Rendering as an "Enhance" stage (styles, intensity, placement before / after upscaling), running NVIDIA's Windows DLL in a MinGW-built helper under the user's Steam Proton (Vulkan all the way, frames through a `/dev/shm` file without CPU copies). 4.8 ms per 1080p frame; works with every upscaler, both frame generators and screen capture. The DLL is user-supplied (`nitid-setup-dlss5`). Spikes S11, S12; tests: [tests/v0.6/README.md](tests/v0.6/README.md). |
 | Nitid 0.7 (DLSS 5 layers) | ✅ Done (2026-11-29): up to 4 DLSS 5 layers (Veyra-style stacking) in one helper round trip, each with model controls (style, intensity, local tone, local structure, skin) and mix controls (strength, brightness / colour change; a compute shader in the helper). One layer = 0.6.0 bit for bit; +4.3 ms and ~400 MB per extra layer at 1080p. Screen capture asks which screen or window every time (W / "Change..." to switch). Tests: [tests/v0.7/README.md](tests/v0.7/README.md). |
 | Nitid 0.8 (Phase 5) | ✅ Done (2026-11-29): picture adjustments (FXAA, RCAS sharpening, colour, 3D LUT), presets (`--preset`, panel, `nitid-cli presets`), configurable keys (keys.conf), `nitid-cli export` (NVENC HEVC / H.264 / AV1, sound copied sample-exact, 20x real time at 1080p), recording in the player (F9, sound in sync, pause-aware), virtual camera (v4l2loopback, 60 fps, also from screen capture). Spike M5 done. Postponed by the user: gamepad, Arch package, Phase 6. Tests: [tests/v0.8/README.md](tests/v0.8/README.md). |
-| Next | Not planned yet. Open: gamepad and the Arch package (postponed), Phase 6 (skipped for now), HDR (TrueHDR, HDR output), capture card, SMAA, keys with modifiers; waiting on the user: G1–G5, the license decision. |
+| Next | Not planned yet. Everything left out of the earlier phases is listed under [To do later](#to-do-later). |
+
+## To do later
+
+Things left out of the phases so far, so nothing is lost. None is being worked on; each needs the user's go-ahead.
+
+**Postponed or skipped by the user**
+
+| Item | From | Notes |
+|---|---|---|
+| Gamepad control | Phase 5 (0.8) | SDL3 gamepad buttons → the same actions as keys.conf (play / pause, seek, presets, record, camera). |
+| Arch package | Phase 5 (0.8) | `packaging/arch/PKGBUILD` (AUR); NVIDIA's runtimes downloaded at install like `nitid-setup-vfx`. Could also ship a `modprobe.d` / `modules-load.d` file so v4l2loopback loads at boot. |
+| Moonlight and PS5 / Xbox Remote Play inputs | Phase 6 | moonlight-common-c, chiaki-ng: stream frames straight into the pipeline. |
+| Live subtitle translation | Phase 6 | whisper.cpp. |
+| Qt/QML interface | Phase 6 | Alternative to the ImGui on-screen controls. |
+| Separate packages (`libnitid`, `nitid`, `nitid-cli`) | Phase 6 | Only if needed; today they ship together. |
+
+**Left out while building (smaller gaps)**
+
+| Item | From | Why it was left out | Size |
+|---|---|---|---|
+| SMAA anti-aliasing | Phase 5 (0.8) | FXAA covered the need. SMAA is three passes plus two lookup tables from the reference code (MIT). Keeps text and fine detail sharper than FXAA. Goes in as `AntiAlias::Smaa` / `aa=smaa`. | ~1 day |
+| Keys with modifiers (`Ctrl+K`, `Alt+…`, `Shift+…`) | Phase 5 (0.8) | No default key needed one. KeyMap matches plain keys only; needs parsing, modifier matching, and the F1 list / `--keys` output. | ~½ day |
+| Recording a file across a seek | Phase 5 (0.8) | A seek ends the recording, because the copied sound must stay continuous. Would need sound re-encoding or a new segment per seek. | medium |
+| Sound with screen capture | Phase 3 (0.4) | Live input is video only (no sound capture, so recordings of it have no sound). PipeWire can capture the desktop's sound. | medium |
+| Frame generation HIGH misses some refreshes | Phase 2 (0.3) | 0–50 missed in 12 s at 165 Hz when a ~10 ms generation burst holds the GPU at the wrong moment; MEDIUM (the default) is clean. | investigation |
+
+**Waiting on hardware or a later decision**
+
+| Item | From | Notes |
+|---|---|---|
+| HDR: TrueHDR + HDR10 output | Phase 0 / Phase 2 (0.3) | VFX TrueHDR runs (1.1 ms at 4K, spike V4) but HDR output (spikes M3, H1) and viewing were postponed. Last Veyra feature Nitid lacks. |
+| Capture card input | Phase 0 / Phase 3 (0.4) | Spikes M6, S8 skipped: no capture card to test with. |
+
+**Waiting on the user**
+
+| Item | Notes |
+|---|---|
+| G1–G5 (game results) | Spikes run by the user, results not reported yet ([tools/spikes/README.md](tools/spikes/README.md)). |
+| License | GPL-3.0 still "to confirm" (section 8). Nitid reuses no Veyra code, so a permissive license is also possible. |
 
 ## Phase 0 findings (what changed in the plan)
 

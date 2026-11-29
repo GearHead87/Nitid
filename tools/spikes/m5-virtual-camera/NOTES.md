@@ -1,6 +1,7 @@
 # M5: Does a v4l2loopback virtual camera work?
 
-- **Result:** ⏳ waiting for the user: loading the kernel module needs `sudo`
+- **Result:** ✅ done in 0.8 (2026-11-29): Nitid's virtual camera works through v4l2loopback; results in
+  [tests/v0.8/06-camera](../../../tests/v0.8/06-camera/NOTES.md). The notes below are from 2026-11-23.
 - **Date:** 2026-11-23
 - **Known so far:** `v4l2loopback-dkms` 0.15.4 and `v4l2loopback-utils` are installed; the module is
   not loaded (`lsmod` shows nothing).
