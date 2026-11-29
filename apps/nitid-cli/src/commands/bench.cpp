@@ -38,6 +38,8 @@ struct BenchOptions {
     std::string enhance = "off";
     float enhance_intensity = 1.0f;
     std::vector<std::string> enhance_layers;
+    std::string adjust = "default";
+    std::string lut;
     std::string proton;
     std::string enhance_at = "auto";
 };
@@ -58,6 +60,8 @@ int run(const BenchOptions& o)
         std::println(stderr, "nitid-cli bench: {}", err);
         return 2;
     }
+    s.adjust.lut = o.lut;
+    nitid::parse_adjust(o.adjust, s.adjust);
     s.dlss5_placement = o.enhance_at == "before" ? nitid::Dlss5Placement::BeforeUpscale
                         : o.enhance_at == "after" ? nitid::Dlss5Placement::AfterUpscale
                                                   : nitid::Dlss5Placement::Auto;
@@ -148,6 +152,11 @@ int run(const BenchOptions& o)
     if (st.avg.enhance_ms > 0)
         std::println("| DLSS 5 (per source frame, round trip) | {:.2f} ms (DLSS 5 on the GPU {:.2f} ms) |", st.avg.enhance_ms,
                      st.avg.enhance_gpu_ms);
+    if (s.adjust.active())
+        std::println("| Picture | {} |", st.adjust_active ? std::format("{} ({:.2f} ms per source frame){}", nitid::adjust_name(s.adjust),
+                                                                         st.avg.adjust_ms,
+                                                                         st.adjust_note.empty() ? "" : "; " + st.adjust_note)
+                                                       : "not running" + (st.adjust_note.empty() ? "" : ": " + st.adjust_note));
     if (st.avg.enhance_ms > 0 && st.enhance_layers > 1) {
         std::string per;
         for (int i = 0; i < s.dlss5_layer_count && i < nitid::kMaxDlss5Layers; ++i)
@@ -183,6 +192,11 @@ Runner add_bench_command(CLI::App& app)
         ->check(CLI::IsMember({"off", "dlss5", "dlss5-default", "dlss5-natural", "dlss5-cinematic"}))
         ->capture_default_str();
     cmd->add_option("--enhance-intensity", o->enhance_intensity, "DLSS 5 strength (first layer), 0 to 1")->check(CLI::Range(0.0f, 1.0f));
+    cmd->add_option("--adjust", o->adjust,
+                    "Picture adjustments, comma-separated key=value: aa=fxaa, sharpen (0-1), brightness (-0.5-0.5), contrast, "
+                   "saturation (0-2), gamma (0.2-5), temperature (-1 cool - 1 warm), lut-strength (0-1); e.g. aa=fxaa,sharpen=0.3,contrast=1.1")
+        ->check([](const std::string& v) { nitid::Adjust a; return nitid::parse_adjust(v, a) ? std::string() : "can't read --adjust " + v; });
+    cmd->add_option("--lut", o->lut, "Picture: a .cube 3D LUT file")->check(CLI::ExistingFile);
     cmd->add_option("--enhance-layer", o->enhance_layers,
                     "DLSS 5 layer (repeat for up to 4, each runs on the previous one's result): comma-separated key=value, keys "
                    "style (default/natural/cinematic), intensity, tone, structure (0-1), skin (0-2, auto = as structure), strength, light, colour (0-2), "

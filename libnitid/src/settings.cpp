@@ -186,6 +186,84 @@ std::string dlss5_layer_spec(const Dlss5Layer& l)
     return out.empty() ? "default" : out;
 }
 
+std::string adjust_spec(const Adjust& a)
+{
+    const Adjust d;
+    std::string out;
+    auto add = [&](const std::string& kv) { out += (out.empty() ? "" : ",") + kv; };
+    if (a.anti_alias == AntiAlias::Fxaa) add("aa=fxaa");
+    const std::pair<const char*, float Adjust::*> nums[] = {
+        {"sharpen", &Adjust::sharpen},       {"brightness", &Adjust::brightness}, {"contrast", &Adjust::contrast},
+        {"saturation", &Adjust::saturation}, {"gamma", &Adjust::gamma},           {"temperature", &Adjust::temperature},
+        {"lut-strength", &Adjust::lut_strength}};
+    for (auto [k, m] : nums)
+        if (a.*m != d.*m) add(std::string(k) + "=" + number(a.*m));
+    return out.empty() ? "default" : out;
+}
+
+bool parse_adjust(std::string_view spec, Adjust& out) noexcept
+{
+    Adjust a;
+    a.lut = out.lut;
+    if (spec == "default" || spec.empty()) {
+        out = a;
+        return true;
+    }
+    while (!spec.empty()) {
+        const size_t comma = spec.find(',');
+        std::string_view item = spec.substr(0, comma);
+        spec = comma == std::string_view::npos ? std::string_view() : spec.substr(comma + 1);
+        const size_t eq = item.find('=');
+        if (eq == std::string_view::npos) return false;
+        const std::string_view k = item.substr(0, eq), v = item.substr(eq + 1);
+        if (k == "aa") {
+            if (v == "fxaa") a.anti_alias = AntiAlias::Fxaa;
+            else if (v == "off") a.anti_alias = AntiAlias::Off;
+            else return false;
+            continue;
+        }
+        float x = 0;
+        const auto [p, ec] = std::from_chars(v.data(), v.data() + v.size(), x);
+        if (ec != std::errc() || p != v.data() + v.size() || !std::isfinite(x)) return false;
+        struct Key {
+            std::string_view name;
+            float Adjust::*field;
+            float lo, hi;
+        };
+        static constexpr Key keys[] = {{"sharpen", &Adjust::sharpen, 0, 1},         {"brightness", &Adjust::brightness, -0.5f, 0.5f},
+                                       {"contrast", &Adjust::contrast, 0, 2},       {"saturation", &Adjust::saturation, 0, 2},
+                                       {"gamma", &Adjust::gamma, 0.2f, 5},          {"temperature", &Adjust::temperature, -1, 1},
+                                       {"lut-strength", &Adjust::lut_strength, 0, 1}};
+        bool ok = false;
+        for (const auto& key : keys)
+            if (k == key.name) {
+                if (x < key.lo || x > key.hi) return false;
+                a.*key.field = x;
+                ok = true;
+            }
+        if (!ok) return false;
+    }
+    out = a;
+    return true;
+}
+
+std::string adjust_name(const Adjust& a)
+{
+    if (!a.active()) return "off";
+    std::string n;
+    auto add = [&](const std::string& part) { n += (n.empty() ? "" : ", ") + part; };
+    if (a.anti_alias == AntiAlias::Fxaa) add("FXAA");
+    if (a.sharpen > 0) add("sharpen " + std::to_string(int(std::lround(a.sharpen * 100))) + "%");
+    if (a.colour()) add("colour");
+    if (!a.lut.empty()) {
+        const size_t slash = a.lut.find_last_of('/');
+        std::string lut = "LUT " + a.lut.substr(slash == std::string::npos ? 0 : slash + 1);
+        if (a.lut_strength < 0.995f) lut += " " + std::to_string(int(std::lround(a.lut_strength * 100))) + "%";
+        add(lut);
+    }
+    return n;
+}
+
 bool set_dlss5_layers(const std::vector<std::string>& specs, Settings& s, std::string* error)
 {
     if (specs.empty() || specs.size() > size_t(kMaxDlss5Layers)) {

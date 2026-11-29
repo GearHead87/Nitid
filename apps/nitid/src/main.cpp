@@ -50,6 +50,13 @@ int main(int argc, char** argv)
                    "style (default/natural/cinematic), intensity, tone, structure (0-1), skin (0-2, auto = as structure), strength, light, colour (0-2), "
                    "e.g. style=natural,intensity=0.8 --enhance-layer style=cinematic,strength=0.5. Turns DLSS 5 on")
         ->allow_extra_args(false);
+    std::string adjust = "default";
+    cli.add_option("--adjust", adjust,
+                   "Picture adjustments, comma-separated key=value: aa=fxaa, sharpen (0-1), brightness (-0.5-0.5), contrast, "
+                   "saturation (0-2), gamma (0.2-5), temperature (-1 cool - 1 warm), lut-strength (0-1); e.g. aa=fxaa,sharpen=0.3,contrast=1.1")
+        ->check([](const std::string& v) { nitid::Adjust a; return parse_adjust(v, a) ? std::string() : "can't read --adjust " + v; });
+    cli.add_option("--lut", o.settings.adjust.lut, "Picture: a .cube 3D LUT file to apply (strength: --adjust lut-strength=...)")
+        ->check(CLI::ExistingFile);
     std::string enhance_at = "auto";
     cli.add_option("--enhance-at", enhance_at, "DLSS 5 when upscaling: auto (after up to 1440p, before above), before, after")
         ->check(CLI::IsMember({"auto", "before", "after"}))
@@ -112,6 +119,7 @@ int main(int argc, char** argv)
     parse_frame_gen(frame_gen, o.settings);
     parse_cleanup(cleanup, o.settings);
     parse_enhance(enhance, o.settings);
+    parse_adjust(adjust, o.settings.adjust);  // checked above; keeps --lut
     if (std::string err; !enhance_layers.empty() && !set_dlss5_layers(enhance_layers, o.settings, &err)) {
         std::println(stderr, "nitid: {}", err);
         return 2;

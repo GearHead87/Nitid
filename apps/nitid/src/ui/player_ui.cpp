@@ -382,6 +382,49 @@ void PlayerUi::settings_panel(nitid::Engine& e, nitid::Settings& s, const nitid:
         else dim_text(st.enhance_note.empty() ? std::string("Not running") : st.enhance_note);
     }
 
+    ImGui::SeparatorText("Picture");
+    {
+        Adjust& ad = s.adjust;
+        static const std::pair<AntiAlias, const char*> aa[] = {{AntiAlias::Off, "Off"}, {AntiAlias::Fxaa, "FXAA"}};
+        choice("Anti-aliasing", ad.anti_alias, aa);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Smooths jagged edges (FXAA). Mostly useful for games and animation");
+        // These are cheap to change: applied while dragging.
+        auto pct = [](const char* label, float& v, float lo, float hi, const char* tip) {
+            float p = v * 100;
+            if (ImGui::SliderFloat(label, &p, lo * 100, hi * 100, "%.0f%%")) v = std::round(p) / 100;
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s\nDouble-click to type; right-click resets", tip);
+        };
+        auto reset_on_right_click = [](float& v, float def) {
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) v = def;
+        };
+        pct("Sharpen", ad.sharpen, 0, 1, "Contrast-adaptive sharpening (FSR 1's RCAS)");
+        reset_on_right_click(ad.sharpen, 0);
+        pct("Brightness", ad.brightness, -0.5f, 0.5f, "Added to every pixel");
+        reset_on_right_click(ad.brightness, 0);
+        pct("Contrast", ad.contrast, 0, 2, "An S-curve: darks darker and lights lighter (black and white stay)");
+        reset_on_right_click(ad.contrast, 1);
+        pct("Saturation", ad.saturation, 0, 2, "0% = black and white");
+        reset_on_right_click(ad.saturation, 1);
+        ImGui::SliderFloat("Gamma", &ad.gamma, 0.5f, 2.0f, "%.2f");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Above 1 brightens the mid-tones, below 1 darkens them\nRight-click resets");
+        reset_on_right_click(ad.gamma, 1);
+        pct("Temperature", ad.temperature, -1, 1, "Cooler (blue) to warmer (orange)");
+        reset_on_right_click(ad.temperature, 0);
+        if (ImGui::Button("Load LUT...")) a.open_lut = true;
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("A colour look from a .cube 3D LUT file (Resolve, Premiere, ...)");
+        if (!ad.lut.empty()) {
+            ImGui::SameLine();
+            const size_t slash = ad.lut.find_last_of('/');
+            ImGui::TextUnformatted(ad.lut.substr(slash == std::string::npos ? 0 : slash + 1).c_str());
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Clear##lut")) ad.lut.clear();
+            pct("LUT strength", ad.lut_strength, 0, 1, "How much of the LUT's look is applied");
+        }
+        if (!(ad == Adjust{}) && ImGui::Button("Reset picture")) ad = Adjust{};
+        if (st.adjust_active) dim_text(std::format("{:.2f} ms per frame{}", st.avg.adjust_ms, st.adjust_note.empty() ? "" : "; " + st.adjust_note));
+        else if (!st.adjust_note.empty()) dim_text(st.adjust_note);
+    }
+
     ImGui::SeparatorText("Frame generation");
     static const std::pair<FrameGen, const char*> kinds[] = {
         {FrameGen::VfxFrameGen, "VFX (NVIDIA video AI)"}, {FrameGen::DlssFrameGen, "DLSS (NVIDIA)"}, {FrameGen::Off, "Off"}};

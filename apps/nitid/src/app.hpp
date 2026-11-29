@@ -62,7 +62,8 @@ private:
     void handle(Action a);
     bool open(const std::string& path);
     void open_live(const std::string& pipewire_target);  // empty: screen capture through the portal
-    void show_open_dialog();
+    enum class FileKind { Video, Lut };
+    void show_open_dialog(FileKind kind);
     void update_title();
     void sync_display();
     void apply_settings();
@@ -80,6 +81,7 @@ private:
     nitid::Settings settings_;
     nitid::FrameGen last_frame_gen_ = nitid::FrameGen::VfxFrameGen;  // G turns this back on
     uint32_t dialog_event_ = 0;  // SDL user event carrying a file chosen in the dialog
+    FileKind dialog_kind_ = FileKind::Video;  // what the open dialog is choosing
     bool running_ = true;
     bool fullscreen_ = false;
 };

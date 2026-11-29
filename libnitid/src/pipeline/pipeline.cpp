@@ -82,6 +82,14 @@ void Pipeline::configure(Size box, const Settings& settings)
     }
     bool same = box == box_ && settings == settings_ && work_.w;
     if (same) return;
+    // Only the picture adjustments changed (e.g. a slider being dragged): nothing else restarts.
+    Settings without = settings;
+    without.adjust = settings_.adjust;
+    if (box == box_ && without == settings_ && work_.w) {
+        settings_ = settings;
+        configure_adjust();
+        return;
+    }
     box_ = box;
     settings_ = settings;
 
@@ -233,6 +241,8 @@ void Pipeline::configure(Size box, const Settings& settings)
     }
     enhance_running_ = false;
 
+    configure_adjust();
+
     // Frame generation.
     fg_active_ = false;
     fg_dlss_ = false;
@@ -274,6 +284,19 @@ void Pipeline::configure(Size box, const Settings& settings)
               sr_active_ ? upscaling_name(settings) : cleanup_active_ ? std::string(to_string(settings.cleanup)) : sr_note_,
               enhance_on_ ? enhance_name(settings) : enhance_note_.empty() ? "off" : enhance_note_,
               fg_active_ ? "on" : fg_note_);
+}
+
+void Pipeline::configure_adjust()
+{
+    adjust_on_ = false;
+    adjust_note_.clear();
+    if (!settings_.adjust.active()) {
+        adjust_.reset();  // frees its buffers
+        return;
+    }
+    if (!adjust_) adjust_ = std::make_unique<gpu::Adjuster>();
+    adjust_note_ = adjust_->configure(settings_.adjust, work_.w, work_.h);
+    adjust_on_ = adjust_->active();
 }
 
 void Pipeline::upload(input::DecodedFrame& f, Slot& dst, bool cut)
@@ -331,6 +354,7 @@ void Pipeline::upload(input::DecodedFrame& f, Slot& dst, bool cut)
         motion(dst.buf.ptr());
     }
     if (!enhance_before_) enhance(dst.buf.ptr(), work_, cut);
+    if (adjust_on_) timed(adjust_ms_, [&] { adjust_->run(dst.buf.ptr(), cuda_.stream); });
 }
 
 void Pipeline::enhance(CUdeviceptr frame, Size size, bool cut)
@@ -544,6 +568,8 @@ void Pipeline::fill_stats(Stats& s) const
     s.enhance_active = enhance_running_;
     s.enhance_note = enhance_note_;
     s.enhance_before_upscale = enhance_before_;
+    s.adjust_active = adjust_on_;
+    s.adjust_note = adjust_note_;
     s.enhance_layers = enhance_running_ ? int(std::count_if(enhance_layers_.begin(), enhance_layers_.end(),
                                                             [](const Dlss5Layer& l) { return l.enabled; }))
                                         : 0;
@@ -560,6 +586,7 @@ void Pipeline::fill_stats(Stats& s) const
     s.avg.motion_ms = flow_active_ ? motion_ms_.value() : 0;
     s.avg.enhance_ms = enhance_on_ ? enhance_ms_.value() : 0;
     s.avg.enhance_gpu_ms = enhance_on_ ? enhance_gpu_ms_.value() : 0;
+    s.avg.adjust_ms = adjust_on_ ? adjust_ms_.value() : 0;
     for (size_t i = 0; i < enhance_layer_ms_.size(); ++i)
         s.avg.enhance_layer_gpu_ms[i] = enhance_on_ && i < enhance_layers_.size() && enhance_layers_[i].enabled
                                             ? enhance_layer_ms_[i].value() : 0;
@@ -568,7 +595,7 @@ void Pipeline::fill_stats(Stats& s) const
 void Pipeline::reset_stats()
 {
     decode_ms_.reset(), upload_ms_.reset(), upscale_ms_.reset(), frame_gen_ms_.reset(), motion_ms_.reset();
-    enhance_ms_.reset(), enhance_gpu_ms_.reset();
+    enhance_ms_.reset(), enhance_gpu_ms_.reset(), adjust_ms_.reset();
     for (auto& a : enhance_layer_ms_) a.reset();
     source_frames_ = skipped_ = generated_ = cuts_ = 0;
 }

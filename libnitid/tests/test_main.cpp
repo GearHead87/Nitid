@@ -2,6 +2,7 @@
 // Tiny self-contained harness (no test framework dependency).
 #include "audio/av_sync.hpp"
 #include "core/bounded_queue.hpp"
+#include "core/cube_lut.hpp"
 #include "input/scene_cut.hpp"
 #include "pipeline/frame_clock.hpp"
 #include "pipeline/frame_layout.hpp"
@@ -264,9 +265,47 @@ void test_settings()
         CHECK(!set_dlss5_layers({}, t, &err));
     }
     CHECK(parse_enhance("off", s) && s.enhance == Enhance::Off);
+    // Picture adjustments (0.8)
+    {
+        Adjust a;
+        CHECK(!a.active() && adjust_spec(a) == "default" && adjust_name(a) == "off");
+        a.lut = "/x/film.cube";
+        CHECK(parse_adjust("aa=fxaa,sharpen=0.3,contrast=1.1,saturation=0,gamma=2.2,temperature=-0.5,brightness=0.05,lut-strength=0.8", a));
+        CHECK(a.anti_alias == AntiAlias::Fxaa && a.sharpen == 0.3f && a.contrast == 1.1f && a.saturation == 0.0f &&
+              a.gamma == 2.2f && a.temperature == -0.5f && a.brightness == 0.05f && a.lut_strength == 0.8f &&
+              a.lut == "/x/film.cube" && a.active() && a.colour());
+        CHECK(adjust_name(a) == "FXAA, sharpen 30%, colour, LUT film.cube 80%");
+        Adjust b;
+        b.lut = a.lut;
+        CHECK(parse_adjust(adjust_spec(a), b) && b == a);  // reads back the same
+        const Adjust before = a;
+        CHECK(!parse_adjust("contrast=3", a) && !parse_adjust("gamma=0.1", a) && !parse_adjust("aa=smaa", a) &&
+              !parse_adjust("glow=1", a) && !parse_adjust("sharpen", a) && a == before);
+        CHECK(parse_adjust("default", a) && a.lut == "/x/film.cube" && !a.colour());  // keeps the LUT file
+        Adjust c;
+        c.lut = "x.cube";
+        CHECK(c.active() && !c.colour());
+    }
     // NIS output is capped at 2x the source.
     CHECK((upscale_target({960, 540}, {3840, 2160}, 2.0) == Size{1920, 1080}));
     CHECK((upscale_target({960, 540}, {3840, 2160}) == Size{3840, 2160}));
+}
+
+void test_cube_lut()
+{
+    CubeLut lut;
+    std::string err;
+    const std::string ident = "# comment\nTITLE \"identity\"\nLUT_3D_SIZE 2\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1\n"
+                              "0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
+    CHECK(parse_cube_lut(ident, lut, err) && lut.size == 2 && lut.rgb.size() == 24 && lut.rgb[3] == 1.0f && lut.rgb[23] == 1.0f);
+    CHECK(!parse_cube_lut("LUT_3D_SIZE 2\n0 0 0\n", lut, err) && err.find("expected 8") != std::string::npos);
+    CHECK(!parse_cube_lut("0 0 0\n", lut, err) && err.find("LUT_3D_SIZE") != std::string::npos);
+    CHECK(!parse_cube_lut("LUT_1D_SIZE 16\n", lut, err));
+    CHECK(!parse_cube_lut("LUT_3D_SIZE 2\nDOMAIN_MAX 2 2 2\n", lut, err));
+    CHECK(!parse_cube_lut("LUT_3D_SIZE 200\n", lut, err));
+    CHECK(!parse_cube_lut("LUT_3D_SIZE 2\n0 0 x\n", lut, err));
+    CHECK(!load_cube_lut("/nonexistent/file.cube", lut, err) && err.find("can't open") != std::string::npos);
+    CHECK(lut.size == 2);  // unchanged by the failures
 }
 
 void test_stride()
@@ -317,6 +356,7 @@ int main()
     test_settings();
     test_av_sync();
     test_stride();
+    test_cube_lut();
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

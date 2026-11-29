@@ -92,9 +92,10 @@ set(NITID_HAVE_KERNELS 0)
 if(CUDAToolkit_NVCC_EXECUTABLE AND EXISTS "${CUDAToolkit_NVCC_EXECUTABLE}")
   set(NITID_HAVE_KERNELS 1)
   # One PTX module per .cu file, embedded as <symbol>[] in <symbol>.h:
-  #   color.cu -> nitid_kernels_ptx (colour conversion), scale.cu -> nitid_scale_ptx (FSR 1, NIS)
+  #   color.cu -> nitid_kernels_ptx (colour conversion), scale.cu -> nitid_scale_ptx (FSR 1, NIS),
+  #   adjust.cu -> nitid_adjust_ptx (FXAA, colour grading, LUT)
   set(_headers)
-  foreach(_pair "color;nitid_kernels_ptx" "scale;nitid_scale_ptx")
+  foreach(_pair "color;nitid_kernels_ptx" "scale;nitid_scale_ptx" "adjust;nitid_adjust_ptx")
     list(GET _pair 0 _name)
     list(GET _pair 1 _sym)
     set(_cu ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/kernels/${_name}.cu)
@@ -123,12 +124,14 @@ add_library(libnitid
   src/engine.cpp
   # core: logging, errors, small utilities
   src/core/log.cpp
+  src/core/cube_lut.cpp        # .cube 3D LUT files (picture adjustments)
   # gpu: Vulkan device, CUDA context, Vulkan <-> CUDA sharing
   src/gpu/vulkan_context.cpp
   src/gpu/cuda_context.cpp
   src/gpu/interop.cpp
   src/gpu/kernels.cpp          # embedded PTX kernels (colour conversion)
   src/gpu/spatial_scaler.cpp   # FSR 1 / NIS upscaling (embedded PTX)
+  src/gpu/adjuster.cpp         # picture adjustments: FXAA, sharpening, colour, 3D LUT (embedded PTX)
   src/gpu/vk_resources.cpp     # images / command buffers for the pipeline thread's Vulkan work
   src/gpu/optical_flow.cpp     # motion vectors for DLSS (VK_NV_optical_flow)
   # dlss: the optional DLSS module (loaded at run time) and what uses it

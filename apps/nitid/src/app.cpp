@@ -114,12 +114,14 @@ void App::open_live(const std::string& target)
     update_title();
 }
 
-void App::show_open_dialog()
+void App::show_open_dialog(FileKind kind)
 {
-    static const SDL_DialogFileFilter filters[] = {
+    static const SDL_DialogFileFilter videos[] = {
         {"Videos", "mp4;mkv;webm;mov;m4v;avi;ts;m2ts;mts;flv;wmv;mpg;mpeg;ogv"},
         {"All files", "*"},
     };
+    static const SDL_DialogFileFilter luts[] = {{"3D LUTs (.cube)", "cube"}, {"All files", "*"}};
+    dialog_kind_ = kind;
     SDL_ShowOpenFileDialog(
         [](void* self, const char* const* files, int) {
             // May run on another thread: hand the path to the main loop as an event.
@@ -129,7 +131,7 @@ void App::show_open_dialog()
             e.user.data1 = SDL_strdup(files[0]);
             SDL_PushEvent(&e);
         },
-        this, window_, filters, 2, nullptr, false);
+        this, window_, kind == FileKind::Lut ? luts : videos, 2, nullptr, false);
 }
 
 void App::apply_settings()
@@ -219,7 +221,12 @@ int App::run()
             overlay_->process_event(ev);
             if (ev.type == dialog_event_) {
                 auto* path = static_cast<char*>(ev.user.data1);
-                open(path);
+                if (dialog_kind_ == FileKind::Lut) {
+                    settings_.adjust.lut = path;
+                    apply_settings();
+                } else {
+                    open(path);
+                }
                 SDL_free(path);
                 continue;
             }
@@ -250,7 +257,8 @@ int App::run()
         UiActions ua = ui_.draw(*engine_, settings_, has_source_ ? &source_ : nullptr, ended_, fullscreen_, now, error_);
         overlay_->end_frame();
         if (ua.settings_changed) apply_settings();
-        if (ua.open_file) show_open_dialog();
+        if (ua.open_file) show_open_dialog(FileKind::Video);
+        if (ua.open_lut) show_open_dialog(FileKind::Lut);
         if (ua.capture_screen) open_live("");
         if (ua.toggle_fullscreen) handle(Action::ToggleFullscreen);
         if (fullscreen_ && !ui_.controls_shown()) SDL_HideCursor();
@@ -328,7 +336,7 @@ void App::handle(Action a)
     using namespace nitid;
     switch (a) {
         case Action::Quit: running_ = false; return;
-        case Action::OpenFile: show_open_dialog(); return;
+        case Action::OpenFile: show_open_dialog(FileKind::Video); return;
         case Action::CaptureScreen: open_live(""); return;
         case Action::ToggleUi: ui_.state().visible = !ui_.state().visible; return;
         case Action::ToggleStatsPanel: ui_.state().show_stats = !ui_.state().show_stats; return;

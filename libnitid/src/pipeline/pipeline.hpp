@@ -2,7 +2,7 @@
 
 // The processing chain, independent of where frames come from and where they go:
 //
-//   FrameSource --upload--> [upscaler: VFX VSR, DLSS, FSR 1 or NIS] --> [enhance: DLSS 5] --> two-frame ring
+//   FrameSource --upload--> [upscaler: VFX VSR, DLSS, FSR 1 or NIS] --> [enhance: DLSS 5] --> [adjust] --> two-frame ring
 //   (current, next) --> [frame gen: VFX or DLSS] --> output
 //
 // produce(position) returns a GPU pointer to the RGBA8 frame for that moment: a real frame, or one
@@ -12,6 +12,7 @@
 #include "dlss/super_res.hpp"
 #include "dlss5/host.hpp"
 #include "gpu/cuda_context.hpp"
+#include "gpu/adjuster.hpp"
 #include "gpu/spatial_scaler.hpp"
 #include "input/frame_source.hpp"
 #include "pipeline/frame_layout.hpp"
@@ -128,6 +129,10 @@ private:
 
     std::unique_ptr<vfx::SuperRes> sr_;
     std::unique_ptr<gpu::SpatialScaler> spatial_;
+    std::unique_ptr<gpu::Adjuster> adjust_;  // picture adjustments (created when first used)
+    bool adjust_on_ = false;
+    std::string adjust_note_;
+    void configure_adjust();
     std::unique_ptr<dlss::SuperRes> dlss_sr_;
     std::unique_ptr<dlss::FrameGen> dlss_fg_;
     std::unique_ptr<gpu::OpticalFlow> flow_;  // motion for DLSS (source size)
@@ -142,7 +147,7 @@ private:
     bool pending_cut_ = false;  // cut seen on a skipped frame, carried to the next uploaded one
 
     // Stats
-    RunningAverage decode_ms_, upload_ms_, upscale_ms_, frame_gen_ms_, motion_ms_, enhance_ms_, enhance_gpu_ms_;
+    RunningAverage decode_ms_, upload_ms_, upscale_ms_, frame_gen_ms_, motion_ms_, enhance_ms_, enhance_gpu_ms_, adjust_ms_;
     std::array<RunningAverage, kMaxDlss5Layers> enhance_layer_ms_;
     uint64_t source_frames_ = 0, skipped_ = 0, generated_ = 0, cuts_ = 0;
 };

@@ -89,6 +89,25 @@ enum class Dlss5Placement : std::uint8_t {
     AfterUpscale,
 };
 
+// Picture adjustments on every real frame, after upscaling and DLSS 5, before frame generation (0.8). Each is off at
+// its default value. Order: anti-aliasing, sharpening, colour (temperature, contrast, brightness, saturation,
+// gamma), then the LUT.
+enum class AntiAlias : std::uint8_t { Off, Fxaa };
+struct Adjust {
+    AntiAlias anti_alias = AntiAlias::Off;
+    float sharpen = 0.0f;       // 0..1 (FSR 1's RCAS; 1 = strongest)
+    float brightness = 0.0f;    // -0.5..0.5, added
+    float contrast = 1.0f;      // 0..2: an S-curve through black, mid grey and white (nothing clips)
+    float saturation = 1.0f;    // 0..2 (0 = black and white)
+    float gamma = 1.0f;         // 0.2..5 (above 1 brightens the mid-tones)
+    float temperature = 0.0f;   // -1 (cooler) .. 1 (warmer)
+    std::string lut;            // a .cube 3D LUT file ("" = none)
+    float lut_strength = 1.0f;  // 0..1
+    bool operator==(const Adjust&) const = default;
+    bool active() const { return !(*this == Adjust{}) && (anti_alias != AntiAlias::Off || sharpen > 0 || colour() || !lut.empty()); }
+    bool colour() const { return brightness != 0 || contrast != 1 || saturation != 1 || gamma != 1 || temperature != 0; }
+};
+
 // Live input (screen capture): how frames are shown.
 enum class LiveMode : std::uint8_t {
     LowLatency,  // the newest captured frame, as soon as it is ready (frame generation not used)
@@ -119,6 +138,8 @@ struct Settings {
     std::array<Dlss5Layer, kMaxDlss5Layers> dlss5_layers{};
     int dlss5_layer_count = 1;
     Dlss5Placement dlss5_placement = Dlss5Placement::Auto;
+
+    Adjust adjust;  // sharpening, anti-aliasing, colour, LUT
 
     // Nitid's own scene-cut detector. On a cut, frame generation holds the old shot instead of morphing
     // between two unrelated pictures. (The SDK's automatic detection is always off: see spike V3.)
@@ -166,6 +187,15 @@ NITID_EXPORT std::string frame_gen_name(const Settings& s);
 
 // Short description of the chosen upscaler, e.g. "VSR high", "FSR 1", "NIS", "DLSS", "DLSS preset K", "off".
 NITID_EXPORT std::string upscaling_name(const Settings& s);
+
+// Picture adjustments as text, the values that differ from the defaults (the LUT file is not part of it):
+// "aa=fxaa,sharpen=0.3,contrast=1.1" ("default" if none). parse_adjust() reads it back (keys: aa (off/fxaa), sharpen,
+// brightness, contrast, saturation, gamma, temperature, lut-strength), starting from the defaults but keeping the
+// LUT file. Returns false on an unknown key or a value out of range, leaving `a` unchanged.
+NITID_EXPORT std::string adjust_spec(const Adjust& a);
+NITID_EXPORT bool parse_adjust(std::string_view spec, Adjust& a) noexcept;
+// Short description: "off", "FXAA, sharpen 30%, colour", "LUT film.cube 80%".
+NITID_EXPORT std::string adjust_name(const Adjust& a);
 
 // Parse the names apps use on the command line and in presets.
 //   upscaling:        "off", "fsr", "nis", "dlss" (or "dlss-j", "dlss-k", "dlss-l", "dlss-m" for a preset),

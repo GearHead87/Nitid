@@ -261,6 +261,7 @@ void RenderAhead::fill_stats(Stats& s) const
     s.cleanup_active = p.cleanup_active, s.cleanup_note = p.cleanup_note;
     s.enhance_active = p.enhance_active, s.enhance_note = p.enhance_note;
     s.enhance_before_upscale = p.enhance_before_upscale, s.enhance_layers = p.enhance_layers;
+    s.adjust_active = p.adjust_active, s.adjust_note = p.adjust_note;
     s.source_frames = p.source_frames, s.skipped_frames = p.skipped_frames;
     s.generated_frames = p.generated_frames, s.scene_cuts = p.scene_cuts;
     s.avg.decode_ms = p.avg.decode_ms, s.avg.upload_ms = p.avg.upload_ms;
@@ -268,6 +269,7 @@ void RenderAhead::fill_stats(Stats& s) const
     s.avg.motion_ms = p.avg.motion_ms;
     s.avg.enhance_ms = p.avg.enhance_ms, s.avg.enhance_gpu_ms = p.avg.enhance_gpu_ms;
     s.avg.enhance_layer_gpu_ms = p.avg.enhance_layer_gpu_ms;
+    s.avg.adjust_ms = p.avg.adjust_ms;
     s.late_frames = late_;
     s.frame_gen_multiplier = multiplier(p);
     s.frame_gen_max_multiplier = p.frame_gen_max_multiplier;

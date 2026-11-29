@@ -16,6 +16,7 @@ struct StageTimes {
     double enhance_ms = 0;    // DLSS 5 round trip to the helper (per source frame), 0 when not used
     double enhance_gpu_ms = 0;  // of that, DLSS 5 itself on the GPU (all layers)
     std::array<double, 4> enhance_layer_gpu_ms{};  // per DLSS 5 layer (0: not running)
+    double adjust_ms = 0;     // picture adjustments (per source frame), 0 when not used
     double output_ms = 0;     // copy to the display / CPU buffer (per output frame)
 };
 
@@ -40,6 +41,8 @@ struct Stats {
     std::string enhance_note;     // DLSS 5 status: "starting ...", or why it isn't running
     bool enhance_before_upscale = false;  // DLSS 5 runs on the source frame (before upscaling)
     int enhance_layers = 0;       // DLSS 5 layers running
+    bool adjust_active = false;   // picture adjustments run on the frames
+    std::string adjust_note;      // what of them can't be used (a LUT file that can't be read)
 
     // Rates
     double source_fps = 0;
