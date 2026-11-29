@@ -1,4 +1,4 @@
-# Nitid architecture (0.7)
+# Nitid architecture (0.8)
 
 How the code is organised, how a frame moves through it, and where each planned feature plugs in.
 For the overall plan see [PLAN.md](../PLAN.md); for build steps see [building.md](building.md).
@@ -21,8 +21,8 @@ Each is its own CMake project. The combined build links the in-tree engine; stan
 | Header | Contents |
 |---|---|
 | `nitid.hpp` | Includes everything below |
-| `engine.hpp` | `Engine`: create, open a file, seek, sound (volume, mute, A/V offset), settings, stats, window output (`attach_window`, `render_frame`, `set_overlay` + `vulkan_device` for an app-drawn overlay), headless output (`set_headless_output`, `render_headless`), test hook `capture_next_window_frame` |
-| `settings.hpp` | `Settings` (upscaler, frame gen, quality, multiplier, scene cuts) + name parsing shared by both apps |
+| `engine.hpp` | `Engine`: create, open a file, seek, sound (volume, mute, A/V offset), settings, stats, window output (`attach_window`, `render_frame`, `set_overlay` + `vulkan_device` for an app-drawn overlay), headless output (`set_headless_output`, `render_headless`), recording (`start_recording`, NVENC), virtual camera (`start_camera`), test hook `capture_next_window_frame` |
+| `settings.hpp` | `Settings` (upscaler, frame gen, DLSS 5 layers, picture adjustments, ...) + name parsing, settings as text, presets |
 | `stats.hpp` | `Stats` snapshot: sizes, what is active and why not, rates, counters, per-stage times |
 | `source.hpp` | `SourceInfo`, `OpenOptions` |
 | `window.hpp` | `WindowTarget` (the app creates the surface for the engine's Vulkan instance), `VulkanDevice`, `OverlayFrame` / `OverlayCallback` |
@@ -33,14 +33,17 @@ Each is its own CMake project. The combined build links the in-tree engine; stan
 
 ```
 engine.cpp            Engine::Impl: owns everything below, drives one frame per call
-settings.cpp          to_string / parse helpers
-core/                 log (NITID_LOG=debug), errors, BoundedQueue, RunningAverage
+settings.cpp          to_string / parse helpers, settings as text (presets)
+presets.cpp           preset files ($XDG_CONFIG_HOME/nitid/presets)
+core/                 log (NITID_LOG=debug), errors, BoundedQueue, RunningAverage, cube_lut (.cube 3D LUT files)
 gpu/                  VulkanContext (NVIDIA GPU picked explicitly, dynamic rendering on), CudaContext (UUID-matched,
                       *blocking* stream), interop (Vulkan buffers/semaphores shared with CUDA), Kernels (embedded
                       PTX), SpatialScaler (FSR 1 / NIS), vk_resources (images, command buffer + fence for the
                       pipeline thread's Vulkan work), OpticalFlow (VK_NV_optical_flow -> per-pixel motion vectors)
   kernels/color.cu    NV12/P010 -> RGBA8, luma thumbnail, luma for optical flow, flow grid -> motion vectors
   kernels/scale.cu    FSR 1 EASU + RCAS, NIS NVScaler (CUDA ports of the MIT shaders)
+  kernels/adjust.cu   FXAA, colour grading + trilinear 3D LUT (Adjuster: picture adjustments, RCAS for sharpening)
+                      (color.cu also: RGBA8 -> NV12 for NVENC, RGBA8 -> YUYV with scale-to-fit for the camera)
 audio/                AudioPlayer (own FFmpeg demuxer + decoder thread, PipeWire stream, follows the picture),
                       av_sync.hpp (the resampling controller)
 platform/             PipeWire and libdbus loaded at run time (sound, screen capture, portal)
@@ -61,7 +64,9 @@ pipeline/             Pipeline (upload -> [optical flow] -> VSR / DLSS / FSR / N
                       own thread, frames prepared ahead of the display, frame-gen pacing), frame_layout (size maths),
                       frame_clock (display clock, frame/phase selection)
 output/               SwapchainPresenter (own high-priority CUDA stream, FIFO, two presents queued, present-wait
-                      stats and display latency, compare split blit, app overlay via dynamic rendering, capture hook)
+                      stats and display latency, compare split blit, app overlay via dynamic rendering, capture hook),
+                      Recorder (NVENC through libavcodec on FFmpeg CUDA frames of Nitid's context, own CUDA stream;
+                      sound copied from the file), V4l2Camera (v4l2loopback, YUYV, own CUDA stream, fixed-rate schedule)
 third_party/          NIS_Config.h (MIT), license texts of FSR 1 / NIS
 tests/ (libnitid/tests) unit tests for the pure logic (ctest)
 ```
@@ -104,6 +109,16 @@ FFmpeg/NVDEC ─► NV12 (CUDA) ─►     Pipeline::produce(next grid position)
     push descriptors) writes `input + strength * (light * Δluma + colour * Δcolour)` back into the input image.
     Otherwise the output image simply becomes the next input.
   - **Cost:** one transfer per frame whatever the number of layers (tests/v0.7/02).
+- **Picture adjustments** (0.8): `Pipeline::upload` ends with the Adjuster on the work-size frame (after DLSS 5), so
+  frame generation works on adjusted frames. Changing only `Settings::adjust` skips the rest of `configure()`
+  (sliders don't restart VSR / DLSS / DLSS 5 history) (tests/v0.8/01).
+- **Recording / export / camera** (0.8): output sinks on the frame actually produced or shown.
+  - **Export:** headless, constant rate (n / fps).
+  - **Recording:** window output, variable rate timed by the video's position, so a pause adds nothing and the copied sound stays exact; a seek ends it.
+  - **Live input:** timed by arrival.
+  - **Camera:** timed by the wall clock, at most 60 fps, keeps sending while paused.
+  - **Own CUDA streams:** both sinks use their own CUDA stream, so the render thread never waits for the pipeline thread's GPU work
+    (tests/v0.8/04–06).
 - **Live input** (screen capture, `open_pipewire`): no render-ahead (a frame can't be prepared before it
   arrives). Each refresh `Pipeline::produce_live` takes the newest captured frame and either shows it (low
   latency) or generates the moment one frame interval ago between the last two (smooth) (tests/v0.4).
@@ -145,6 +160,10 @@ FFmpeg/NVDEC ─► NV12 (CUDA) ─►     Pipeline::produce(next grid position)
     (S12). The model settings are read when a layer's effect is created: changing one re-creates that layer's effect
     (the other layers keep theirs). A layer's GPU timestamps are written even when it is skipped: reading query
     results waits for every query in the range (tests/v0.7/02).
+16. **Output sinks get their own CUDA stream** (recorder, camera): converting on the shared stream would make the
+    render thread wait for the pipeline thread's work (DLSS 5, VSR) (tests/v0.8/05, 06).
+17. **Measure a copied sound from time 0** (`aresample=first_pts=0`): decoded PCM otherwise starts at the first
+    packet, up to one AAC frame after the cut, and looks early (tests/v0.8/04).
 
 ## Where planned features go
 
@@ -153,7 +172,8 @@ FFmpeg/NVDEC ─► NV12 (CUDA) ─►     Pipeline::produce(next grid position)
 | Audio + A/V sync (1) | ✅ 0.2: `libnitid/src/audio/` | the picture leads, the sound follows (resampling) |
 | ImGui overlay (1) | ✅ 0.2: `apps/nitid/src/ui/` + `Engine::set_overlay` | dynamic rendering after the blit |
 | NIS / FSR 1 (1) | ✅ 0.2: `gpu/spatial_scaler.*`, `kernels/scale.cu` | CUDA ports; NIS ≤ 2x |
-| Presets, hotkeys, gamepad (5) | presets: `libnitid` (TOML); input: `apps/nitid/src/key_bindings.*` | key table already single-source |
+| Presets, hotkeys (5) | ✅ 0.8: `settings.cpp` / `presets.cpp` (key = value files), `apps/nitid/src/key_bindings.*` (keys.conf) | gamepad: postponed (SDL3 gamepad → the same actions) |
+| Picture adjustments (5) | ✅ 0.8: `gpu/adjuster.*`, `kernels/adjust.cu` | FXAA, RCAS, colour, 3D LUT; SMAA not done |
 | TrueHDR / HDR output (2, postponed) | `vfx/true_hdr.*`; HDR10 swapchain in `output/` | Settings gains HDR fields |
 | Screen capture (3) | ✅ 0.4: `input/pipewire_capture.*`, `input/screencast_portal.*` | DMA-BUF → Vulkan → CUDA, 0.33 ms per 1440p frame |
 | Capture card (3) | `input/v4l2_source.*` implementing `FrameSource` | skipped for now (no card) |
@@ -162,6 +182,7 @@ FFmpeg/NVDEC ─► NV12 (CUDA) ─►     Pipeline::produce(next grid position)
 | DLSS 5 neural rendering | ✅ 0.6: `dlss5-helper/` (Windows helper under Proton), `src/dlss5/` | native `dlss-module/` route when NVIDIA ships `libnvidia-ngx-dlssnr.so` (S10) |
 | VSR / frame gen off the render thread | ✅ 0.3: `pipeline/render_ahead.*` | frame gen HIGH smooth at 165 Hz (stride 2) |
 | Side-by-side comparison (2) | ✅ 0.3: pipeline keeps originals, presenter split blit | UI draws the line |
-| NVENC recording / export (5) | `output/nvenc_recorder.*`; `nitid-cli export` command | `nitid-cli`'s ffmpeg-pipe writer is a stopgap |
-| Virtual camera (5) | `output/v4l2loopback_sink.*`; `nitid-cli virtual-camera` | spike M5 pending |
+| NVENC recording / export (5) | ✅ 0.8: `output/recorder.*`; `nitid-cli export`; player F9 | `bench -o` keeps its ffmpeg pipe (lossless test output) |
+| Virtual camera (5) | ✅ 0.8: `output/v4l2_camera.*`; `nitid-cli camera`; player `--camera` / F10 | needs v4l2loopback loaded (root, once per boot) |
+| Arch package (5) | `packaging/arch/PKGBUILD` | postponed |
 | More CLI commands | `apps/nitid-cli/src/commands/<name>.cpp` + register in `commands.hpp` | one file per subcommand |

@@ -27,6 +27,7 @@ app=$(ls -d "$tmp"/nitid-*-linux-x86_64)
 # (the developer's installed DLSS 5 DLL, found before XDG_DATA_HOME points into the temp folder)
 dlss5_dll="${DLSS5_DLL:-${XDG_DATA_HOME:-$HOME/.local/share}/nitid/dlss5/nvngx_dlssnr.dll}"
 export XDG_DATA_HOME="$tmp/xdg"     # nitid-setup-vfx installs here instead of ~/.local/share
+export XDG_CONFIG_HOME="$tmp/config"  # presets / keys (0.8+) here instead of ~/.config
 unset LD_LIBRARY_PATH NITID_VFX_DIR NITID_DLSS_DIR NITID_DLSS_MODULE NITID_DLSS5_DLL NITID_DLSS5_HELPER_DIR NITID_PROTON
 
 echo
@@ -104,6 +105,20 @@ echo "== sintel_trailer-1080p.mp4, two DLSS 5 layers (0.7+: default + cinematic 
 timeout 60 "$app/bin/nitid" "$media/sintel_trailer-1080p.mp4" --enhance-layer default --enhance-layer style=cinematic,strength=0.5,colour=0 \
   --start 14 --quit-after 8 --volume 0.2 2>&1 | grep -E 'DLSS 5: ready|^(Display|Enhance|FrameGen):' | sed 's/^.*DLSS 5: /DLSS 5: /' || true
 echo "  helper processes left: $(pgrep -fc nitid-dlss5-helper || true), /dev/shm files left: $(ls /dev/shm | grep -c '^nitid-dlss5-' || true)"
+echo "== sintel_trailer-1080p.mp4 --record (0.8+: NVENC recording of the picture, the file's sound copied)"
+timeout 60 "$app/bin/nitid" "$media/sintel_trailer-1080p.mp4" --start 14 --record "$tmp/rec.mkv" --quit-after 6 --volume 0.2 2>&1 \
+  | grep -E '^Recording|^(Display|FrameGen):' | sed "s|$tmp|\$TMP|g" || true
+echo "  file: $(ffprobe -v error -select_streams v:0 -count_packets -show_entries stream=codec_name,width,height,nb_read_packets -of csv=p=0 "$tmp/rec.mkv"), sound $(ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of csv=p=0 "$tmp/rec.mkv")"
+if [ -e /dev/video42 ]; then
+  echo "== nitid-cli camera (0.8+: virtual camera, v4l2loopback /dev/video42), read by ffmpeg"
+  "$app/bin/nitid-cli" camera "$media/sintel_trailer-1080p.mp4" --device /dev/video42 --upscale off --seconds 6 >"$tmp/cam.log" 2>&1 &
+  sleep 2.5; ffmpeg -v error -y -f v4l2 -i /dev/video42 -t 2 -c:v ffv1 "$tmp/cam.mkv"; wait
+  grep -E '^(Camera|Sent)' "$tmp/cam.log"
+  echo "  the app read: $(ffprobe -v error -select_streams v:0 -count_packets -show_entries stream=width,height,pix_fmt,nb_read_packets -of csv=p=0 "$tmp/cam.mkv")"
+fi
+echo "== presets (0.8+): save with nitid-cli, start the player with it"
+"$app/bin/nitid-cli" presets save Rel --upscale fsr --frame-gen off --adjust contrast=1.1 2>&1 | sed "s|$tmp|\$TMP|g"
+timeout 40 "$app/bin/nitid" "$media/lq_540p.mp4" --preset Rel --quit-after 3 2>&1 | grep -E '^(Upscale|Picture|FrameGen):' || true
 echo "== no file (open screen), 3 s"
 timeout 40 "$app/bin/nitid" --quit-after 3 >/dev/null 2>&1 && echo "ran, exit 0"
 echo '```'
@@ -111,10 +126,12 @@ echo '```'
 echo
 echo "### Release build vs developer build: same bench output?"
 echo "540p -> 1080p, first 96 output frames, lossless: (1) VSR HIGH + frame gen MEDIUM 2x, (2) FSR 1 + seek to 4 s,"
-echo "(3) DLSS + DLSS frame generation 4x (0.5+), (4) VSR HIGH + DLSS 5 (0.6+), (5) two DLSS 5 layers with a mix (0.7+)."
+echo "(3) DLSS + DLSS frame generation 4x (0.5+), (4) VSR HIGH + DLSS 5 (0.6+), (5) two DLSS 5 layers with a mix (0.7+),"
+echo "(6) VSR HIGH + picture adjustments (0.8+)."
 echo '```'
 for job in "vsr --frame-gen medium --multiplier 2" "fsr --upscale fsr --start 4" "dlss --upscale dlss --frame-gen dlss --multiplier 4" \
-           "dlss5 --enhance dlss5 --start 14" "dlss5x2 --enhance-layer default --enhance-layer style=cinematic,strength=0.5,colour=0 --start 14"; do
+           "dlss5 --enhance dlss5 --start 14" "dlss5x2 --enhance-layer default --enhance-layer style=cinematic,strength=0.5,colour=0 --start 14" \
+           "adjust --adjust aa=fxaa,sharpen=0.4,contrast=1.1,temperature=0.2"; do
   read -r name args <<<"$job"
   for b in release dev; do
     cli=$([ $b = release ] && echo "$app/bin/nitid-cli" || echo "$dev_cli")
@@ -127,6 +144,17 @@ for job in "vsr --frame-gen medium --multiplier 2" "fsr --upscale fsr --start 4"
   for b in release dev; do
     ffmpeg -hide_banner -loglevel error -nostdin -i "$tmp/${name}_$b.mkv" -map 0:v -f framemd5 - | grep -v '^#' | md5sum | sed "s/-/$name $b frames/"
   done
+done
+echo '```'
+
+echo
+echo "### Release build vs developer build: export (0.8+, NVENC HEVC, sintel 14-18 s, VSR to 2560x1440)"
+echo '```'
+for b in release dev; do
+  cli=$([ $b = release ] && echo "$app/bin/nitid-cli" || echo "$dev_cli")
+  "$cli" export "$media/sintel_trailer-1080p.mp4" -o "$tmp/export_$b.mkv" --size 2560x1440 --start 14 --duration 4 -q 2>/dev/null \
+    | grep -E 'Video|Sound|Time' | sed "s/^/$b: /"
+  ffmpeg -hide_banner -loglevel error -nostdin -i "$tmp/export_$b.mkv" -map 0:v -f framemd5 - | grep -v '^#' | md5sum | sed "s/-/export $b frames/"
 done
 echo '```'
 

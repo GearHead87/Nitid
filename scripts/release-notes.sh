@@ -36,7 +36,8 @@ cd "$(dirname "$0")/.."
    NVIDIA's license): \`nitid-$version-linux-x86_64/bin/nitid-setup-vfx\`. Optional, for DLSS upscaling and
    DLSS frame generation (67 MB, NVIDIA's license): \`bin/nitid-setup-dlss\`. Optional, for DLSS 5 (needs Proton
    in Steam and an \`nvngx_dlssnr.dll\` you supply): \`bin/nitid-setup-dlss5 /path/to/nvngx_dlssnr.dll\`
-3. Play a video: \`nitid-$version-linux-x86_64/bin/nitid video.mp4\` (\`bin/nitid-cli info\` shows what Nitid sees)
+3. Play a video: \`nitid-$version-linux-x86_64/bin/nitid video.mp4\` (\`bin/nitid-cli info\` shows what Nitid sees);
+   export one: \`bin/nitid-cli export video.mp4 -o out.mkv\`
 
 Needs an NVIDIA RTX GPU with the proprietary driver, the Vulkan loader, and glibc 2.38+ (Ubuntu 24.04+,
 Debian 13+, Fedora 39+, Arch). See \`README.txt\` in the tarball.

@@ -8,6 +8,58 @@ release workflow puts that section at the top of the GitHub release, followed by
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-11-29
+
+Phase 5, output and polish: export and recording with NVENC, a virtual camera, picture adjustments (sharpening,
+anti-aliasing, colour, 3D LUTs), presets and configurable keys. (Gamepad control and an Arch package come later.)
+Test results: [tests/v0.8](https://github.com/GearHead87/Nitid/blob/main/tests/v0.8/README.md).
+
+### Added
+- **Export** (`nitid-cli export in.mp4 -o out.mkv [settings] [--size 3840x2160] [--start --duration] [--codec hevc|h264|av1]
+  [--quality 23 | --bitrate KBPS]`): renders a video through everything Nitid does and encodes it with NVENC.
+  - **Sound:** copied from the source, sample-exact.
+  - **Containers:** MKV, MP4, MOV.
+  - **No CPU copies:** frames go RGBA → NV12 on the GPU straight into the encoder.
+  - **Speed:** about 20x real time at 1080p and 5x when upscaling to 4K on an RTX 5080.
+- **Recording in the player** (F9, the Rec button, "Output" in the settings panel, `--record FILE`, `--record-dir`,
+  `--record-codec`, `--record-quality`): records the enhanced picture (not the controls), with generated frames, to
+  `~/Videos/Nitid`.
+  - **Files:** the file's sound is copied in sync, and pausing pauses the recording. A seek saves and ends it.
+  - **Screen capture:** records video only.
+- **Virtual camera** (F10, "Output" in the settings panel, `nitid --camera [DEVICE]`, `nitid-cli camera in.mp4`): Nitid's picture as a webcam through
+  v4l2loopback, for browsers, OBS, Discord or Zoom.
+  - **Format:** YUYV at a fixed size (default 1920x1080, scaled to fit), up to 60 fps.
+  - **Sources:** works with screen capture too, and keeps sending while paused.
+  - **Setup:** needs `sudo modprobe v4l2loopback exclusive_caps=1 card_label="Nitid Camera"`.
+- **Picture adjustments** ("Picture" in the settings panel, `--adjust aa=fxaa,sharpen=0.3,contrast=1.1`, `--lut file.cube`):
+  - FXAA anti-aliasing and sharpening (FSR 1's RCAS).
+  - Brightness, contrast (an S-curve that never clips), saturation, gamma, temperature.
+  - A `.cube` 3D LUT with a strength setting.
+  - **Where:** after upscaling and DLSS 5, before frame generation.
+  - **Cost:** 0.14 ms per 1080p frame with everything on. The sliders apply while dragging without restarting anything.
+- **Presets**: named settings in `~/.config/nitid/presets` (readable `key = value` files).
+  - **Player:** "Presets" in the settings panel (Load, Save, Delete, Defaults), and K for the next preset.
+  - **Command line:** `--preset NAME` in `nitid`, `bench`, `export` and `camera` (options given with it change only what they name), and
+    `nitid-cli presets list|show|save|delete`.
+- **Configurable keys**: `~/.config/nitid/keys.conf` (`action = key`, `action = none`). `nitid --keys` prints the
+  current keys; the help (F1) shows the keys in use.
+
+### Changed
+- **Bundled FFmpeg:** now has NVENC (H.264, HEVC, AV1) and the MKV / MP4 / MOV muxers (still LGPL; NVENC is opened from
+  the driver at run time).
+- **Shared options:** the settings options are shared by `nitid` and every `nitid-cli` command.
+- Engine API:
+  - **Recording and camera:** `start_recording` / `stop_recording` / `recording` / `last_recording` (`RecordOptions`, `RecordResult`,
+    `VideoCodec`), and `start_camera` / `stop_camera` / `camera_active` (`CameraOptions`).
+  - **Settings:** `Settings::adjust` (`Adjust`, `AntiAlias`); `settings_to_text`, `settings_from_text` and the preset functions.
+  - **Stats:** `Stats` gained the recording, camera and picture fields.
+
+### Known limits
+- **Keys:** no modifiers (Ctrl / Alt), and no gamepad yet.
+- **Anti-aliasing:** FXAA only (no SMAA).
+- **Recording a file:** a seek ends it, because the copied sound must stay continuous.
+- **Virtual camera:** v4l2loopback must be loaded as root once per boot.
+
 ## [0.7.0] - 2026-11-29
 
 DLSS 5 with several layers, each with its own controls (Veyra-style stacking), and screen capture that asks which
@@ -249,7 +301,8 @@ display, on Linux. Test results: [tests/v0.1](https://github.com/GearHead87/Niti
 - No audio, no seeking, no on-screen menu and no HDR output yet.
 - Needs an NVIDIA RTX GPU; frame generation needs RTX 40 or 50.
 
-[Unreleased]: https://github.com/GearHead87/Nitid/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/GearHead87/Nitid/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/GearHead87/Nitid/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/GearHead87/Nitid/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/GearHead87/Nitid/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/GearHead87/Nitid/compare/v0.4.0...v0.5.0

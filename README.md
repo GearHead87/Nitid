@@ -7,6 +7,8 @@ From the Latin *nitidus*, "shining, gleaming, polished", from *nitere*, "to shin
 AI upscaling and AI frame generation for video and screen capture on Linux, with NVIDIA RTX GPUs (NVIDIA VFX
 Video Super Resolution and Video Frame Generation, and NVIDIA DLSS upscaling and frame generation up to 6x),
 paced to your display's refresh rate. Optional: DLSS 5 neural rendering through Proton, up to 4 layers with their own controls.
+Export and record the result with NVENC, use it as a virtual webcam, adjust the picture (sharpening, FXAA, colour,
+3D LUTs), and keep your settings as presets.
 
 ## Install (Linux x86_64)
 
@@ -18,6 +20,8 @@ paced to your display's refresh rate. Optional: DLSS 5 neural rendering through 
    Steam), then `bin/nitid --enhance dlss5 video.mp4` or the `E` key.
 3. `bin/nitid-cli info` shows what Nitid sees; `bin/nitid video.mp4` plays a video; `bin/nitid --capture-screen`
    enhances a screen or window.
+4. Save the result: `bin/nitid-cli export video.mp4 -o out.mkv --upscale ultra --size 3840x2160`, or press F9 while
+   playing. As a webcam: `bin/nitid --camera` (after `sudo modprobe v4l2loopback exclusive_caps=1`).
 
 Needs an NVIDIA RTX GPU (frame generation: RTX 40/50) with the proprietary driver, the Vulkan loader, and
 glibc 2.38+ (Ubuntu 24.04+, Debian 13+, Fedora 39+, Arch).

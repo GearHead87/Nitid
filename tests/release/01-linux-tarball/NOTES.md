@@ -100,6 +100,21 @@ Found while building: Ubuntu 24.04's Vulkan headers only know the old name of th
 - **Noise.** One run of the 4K DLSS lite window showed 29 fps and 101 missed refreshes. The final run of the same build showed 165 fps and 0 missed:
   that was the desktop, as noted before. The 22 missed refreshes on the live test pattern are the same kind of burst.
 
+## 0.8.0 (2026-11-29)
+
+[output-2026-11-29-v0.8.0.md](output-2026-11-29-v0.8.0.md): tarball 13 MB.
+- **What's new in the tarball:**
+  - the bundled FFmpeg now also has NVENC and the MKV / MP4 / MOV muxers (deps r2, still LGPL);
+  - `nitid-cli export / camera / presets`;
+  - recording, picture adjustments and configurable keys in the player.
+- **Recording** (`--record`, sintel, VSR + VFX frame gen per refresh, 6 s): 984 HEVC frames 2048x1152 with AAC; 165 fps, 7 missed refreshes.
+- **Virtual camera** (`nitid-cli camera` into `/dev/video42`, read by FFmpeg): 1920x1080 YUYV, 48 frames in 2 s (24 fps); 0 frames late.
+- **Presets:** `nitid-cli presets save Rel ...` then `nitid --preset Rel` gives FSR 1 + colour + frame gen off, as saved.
+- **Release vs developer build:**
+  - **Frames:** identical for all earlier jobs and the new picture-adjustments job (`0d4708b1…`).
+  - **Export:** a 2560x1440 NVENC export from each build decodes to identical frames (`bf8b2edc…`), at 10.2x real time.
+- **DLSS 5:** one and two layers as in 0.7.0; no helper processes or shared files left.
+
 ## Findings
 
 - **The DLSS runtime comes from NVIDIA's GitHub SDK repository** (raw files at a pinned tag, SHA-256 checked by

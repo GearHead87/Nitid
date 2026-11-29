@@ -5,7 +5,7 @@ The Linux release tarball includes, or is built with, the following software. Th
 
 | Component | Version | License | How it is used |
 |---|---|---|---|
-| [FFmpeg](https://ffmpeg.org) (libavformat, libavcodec, libavutil, libswscale, libswresample) | 9.1 | LGPL 2.1 or later | Bundled as unmodified shared libraries in `lib/`, built with `--disable-gpl --disable-nonfree` |
+| [FFmpeg](https://ffmpeg.org) (libavformat, libavcodec, libavutil, libswscale, libswresample) | 9.1 | LGPL 2.1 or later | Bundled as unmodified shared libraries in `lib/`, built with `--disable-gpl --disable-nonfree` (decoding with NVDEC; encoding only with NVENC, which FFmpeg opens from the NVIDIA driver at run time) |
 | [SDL](https://libsdl.org) | 3.4.20 | zlib | Bundled as a shared library in `lib/` |
 | [Dear ImGui](https://github.com/ocornut/imgui) | 1.93.0 | MIT | Compiled into `nitid` (on-screen controls) |
 | [CLI11](https://github.com/CLIUtils/CLI11) | 2.7.2 | BSD 3-Clause | Header-only, compiled into the programs |

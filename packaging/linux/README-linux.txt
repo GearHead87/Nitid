@@ -9,7 +9,9 @@ Requirements
   - The Vulkan loader (package vulkan-icd-loader / libvulkan1) and zlib
   - For sound and screen capture: PipeWire, and for screen capture the desktop portal (xdg-desktop-portal with
     your desktop's backend, e.g. -kde or -gnome) and D-Bus; standard on current Wayland desktops
-  - Optional: ffmpeg on PATH (only for `nitid-cli bench -o` video output)
+  - Optional: ffmpeg on PATH (only for `nitid-cli bench -o` video output; export and recording don't need it)
+  - Optional, for the virtual camera: v4l2loopback (load it with
+      sudo modprobe v4l2loopback devices=1 video_nr=42 card_label="Nitid Camera" exclusive_caps=1)
 
 Start
   1. Extract this folder anywhere, e.g.  tar -xzf nitid-*-linux-x86_64.tar.gz
@@ -25,15 +27,22 @@ Start
        ./bin/nitid video.mp4        (or start ./bin/nitid and open / drop a file in the window)
      or enhance a screen or window (the desktop asks which one, every time; W or "Change..." picks another):
        ./bin/nitid --capture-screen
+  5. Save the result as a video file (NVENC; the sound is copied):
+       ./bin/nitid-cli export video.mp4 -o out.mkv --upscale ultra --size 3840x2160
+     or press F9 while playing (recordings go to ~/Videos/Nitid). Use it as a webcam: ./bin/nitid --camera (F10)
 
 In the player, move the mouse for the controls (seek bar, volume, Settings and Stats panels); F1 lists the keys.
 Space pause, Left/Right seek, Up/Down volume, M mute, V upscaler (VSR / DLSS / FSR 1 / NIS / off), G frame gen,
 D frame gen VFX / DLSS, 0 2 3 4 6 frames per source frame, E DLSS 5, N DLSS 5 style, [ ] DLSS 5 intensity (DLSS 5 layers and their controls: Settings panel or --enhance-layer),
-X compare original | Nitid, L live mode, P settings, I stats, Tab hide controls, F or double-click fullscreen, Esc quit.
+X compare original | Nitid, L live mode, K next preset, F9 record, F10 virtual camera, P settings, I stats,
+Tab hide controls, F or double-click fullscreen, Esc quit.
+Change the keys in ~/.config/nitid/keys.conf (./bin/nitid --keys prints them). Presets: Settings panel, or
+./bin/nitid-cli presets; start with one: ./bin/nitid --preset NAME video.mp4
 All options: ./bin/nitid --help   and   ./bin/nitid-cli --help
 
 Files
-  bin/            nitid (player), nitid-cli (info, bench), nitid-setup-vfx, nitid-setup-dlss, nitid-setup-dlss5
+  bin/            nitid (player), nitid-cli (info, export, camera, presets, bench), nitid-setup-vfx, nitid-setup-dlss,
+                  nitid-setup-dlss5
   lib/            libnitid, its DLSS module (libnitid-dlss.so), the DLSS 5 helper (nitid/dlss5, a Windows
                   program run under Proton) and the bundled FFmpeg and SDL3 libraries
   share/doc/nitid CHANGELOG.md, README.md, THIRD-PARTY-NOTICES.md, licenses/
