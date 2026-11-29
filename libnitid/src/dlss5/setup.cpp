@@ -84,6 +84,14 @@ Rank rank(const std::string& name)
     return {3, nums};
 }
 
+// A Proton's `version` file: "<build time> <name>".
+std::string proton_version(const fs::path& dir)
+{
+    std::string v = first_line(dir / "version");
+    if (auto sp = v.find(' '); sp != std::string::npos) v = v.substr(sp + 1);
+    return v;
+}
+
 } // namespace
 
 std::vector<Proton> find_protons(std::string* steam_dir)
@@ -112,9 +120,7 @@ std::vector<Proton> find_protons(std::string* steam_dir)
             if (!is_file(e.path() / "proton")) continue;
             const std::string name = e.path().filename().string();
             if (std::any_of(out.begin(), out.end(), [&](const Proton& p) { return p.name == name; })) continue;
-            std::string version = first_line(e.path() / "version");
-            if (auto sp = version.find(' '); sp != std::string::npos) version = version.substr(sp + 1);  // "<time> <name>"
-            out.push_back({name, e.path().string(), version});
+            out.push_back({name, e.path().string(), proton_version(e.path())});
         }
     }
     std::sort(out.begin(), out.end(), [](const Proton& a, const Proton& b) {
@@ -151,6 +157,7 @@ bool locate(const std::string& proton, Setup& out, std::string* why)
 
     // NVIDIA's DLL: $NITID_DLSS5_DLL, else what nitid-setup-dlss5 installed.
     out.dll = env("NITID_DLSS5_DLL");
+    if (!out.dll.empty() && !is_file(out.dll)) return fail("NITID_DLSS5_DLL: " + out.dll + " not found");
     if (out.dll.empty()) out.dll = dll_install_path();
     if (!is_file(out.dll)) return fail("nvngx_dlssnr.dll is not installed (run nitid-setup-dlss5)");
 
@@ -161,10 +168,11 @@ bool locate(const std::string& proton, Setup& out, std::string* why)
     std::string want = proton.empty() ? env("NITID_PROTON") : proton;
     if (!want.empty() && is_file(fs::path(want) / "proton")) {
         const fs::path d = fs::path(want);
-        out.proton = {d.filename().string(), d.string(), first_line(d / "version")};
+        out.proton = {d.filename().string(), d.string(), proton_version(d)};
     } else if (!want.empty()) {
         auto it = std::find_if(protons.begin(), protons.end(), [&](const Proton& p) { return p.name == want; });
-        if (it == protons.end()) return fail("Proton \"" + want + "\" not found in Steam");
+        if (it == protons.end())
+            return fail("Proton \"" + want + "\" not found in Steam" + (proton.empty() ? " (NITID_PROTON)" : ""));
         out.proton = *it;
     } else if (!protons.empty()) {
         out.proton = protons.front();
