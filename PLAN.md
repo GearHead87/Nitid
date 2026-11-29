@@ -18,7 +18,8 @@ shader logic, and runs on NVIDIA's Linux SDKs.
 | Nitid 0.4 (Phase 3) | ✅ Done (2026-11-27): live input from PipeWire, screen capture through the portal (DMA-BUF, 165 fps, 22 ms capture → screen), low-latency and smooth live modes. Capture card skipped (no device). Tests: [tests/v0.4/README.md](tests/v0.4/README.md). |
 | Nitid 0.5 (Phase 4) | ✅ Done (2026-11-28): DLSS Super Resolution (presets, DLAA, up to 3x) and DLSS Frame Generation (full / lite, 2x–6x) natively, motion vectors from hardware optical flow, DLSS code in a separate module (`libnitid-dlss.so`), `nitid-setup-dlss`. On compressed video both stay below VSR / VFX in quality; DLSS-G lite is the cheap high-multiplier option. The shader optical-flow fallback was dropped (every DLSS-capable GPU has the flow engine). DLSS 5 (neural rendering) is not available on Linux (spike S10). Tests: [tests/v0.5/README.md](tests/v0.5/README.md). |
 | Nitid 0.6 (DLSS 5) | ✅ Done (2026-11-29): DLSS Neural Rendering as an "Enhance" stage (styles, intensity, placement before / after upscaling), running NVIDIA's Windows DLL in a MinGW-built helper under the user's Steam Proton (Vulkan all the way, frames through a `/dev/shm` file without CPU copies). 4.8 ms per 1080p frame; works with every upscaler, both frame generators and screen capture. The DLL is user-supplied (`nitid-setup-dlss5`). Spikes S11, S12; tests: [tests/v0.6/README.md](tests/v0.6/README.md). |
-| Phase 5: output and polish (0.7) | ⏭️ Next (not started) |
+| Nitid 0.7 (DLSS 5 layers) | ✅ Done (2026-11-29): up to 4 DLSS 5 layers (Veyra-style stacking) in one helper round trip, each with model controls (style, intensity, local tone, local structure, skin) and mix controls (strength, brightness / colour change; a compute shader in the helper). One layer = 0.6.0 bit for bit; +4.3 ms and ~400 MB per extra layer at 1080p. Screen capture asks which screen or window every time (W / "Change..." to switch). Tests: [tests/v0.7/README.md](tests/v0.7/README.md). |
+| Phase 5: output and polish (0.8) | ⏭️ Next: recording / export (NVENC), virtual camera, sharpening / anti-aliasing / LUT / colour controls, presets, configurable hotkeys. Gamepad and the Arch package postponed (user, 2026-11-29). |
 
 ## Phase 0 findings (what changed in the plan)
 
@@ -194,8 +195,8 @@ low-latency mode with a small frame queue and immediate display.
 **Phase 4: Veyra-style DLSS.** Optical flow (NVOF plus the shader fallback), DLSS SR on video, DLSS-G
 multi-frame generation, and even frame timing for 2x–6x.
 
-**Phase 5: Output and polish.** NVENC recording and export (both apps), virtual camera (nitid-cli),
-LUT, sharpening, anti-aliasing, presets, hotkeys, gamepad, and the Arch package.
+**Phase 5: Output and polish (0.8).** NVENC recording and export (both apps), virtual camera (nitid-cli),
+LUT, sharpening, anti-aliasing, presets, hotkeys. Gamepad and the Arch package are postponed.
 
 **Phase 6: Optional extras.** Moonlight and PS5 Remote Play inputs, subtitle translation, a Qt/QML
 interface, and splitting into separate packages if needed.

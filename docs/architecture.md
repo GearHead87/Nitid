@@ -1,4 +1,4 @@
-# Nitid architecture (0.6)
+# Nitid architecture (0.7)
 
 How the code is organised, how a frame moves through it, and where each planned feature plugs in.
 For the overall plan see [PLAN.md](../PLAN.md); for build steps see [building.md](building.md).
@@ -98,6 +98,12 @@ FFmpeg/NVDEC ─► NV12 (CUDA) ─►     Pipeline::produce(next grid position)
   it into the shared file's pages (registered for DMA), the helper's GPU reads them directly, runs DLSS NR and
   writes the result back (tests/v0.6/01). It runs on the upscaled frame, or before upscaling when the frame would be
   larger than 1440p or the input is live (tests/v0.6/02, 03). Until the helper is ready, frames pass unchanged.
+  - **Layers (0.7):** the helper keeps one NGX feature per layer (up to 4) and runs them back to back in one command
+    buffer.
+  - **Mix:** after a layer whose mix isn't 1/1/1, a compute shader (`mix.comp`, SPIR-V committed as `mix.spv.inc`, set through
+    push descriptors) writes `input + strength * (light * Δluma + colour * Δcolour)` back into the input image.
+    Otherwise the output image simply becomes the next input.
+  - **Cost:** one transfer per frame whatever the number of layers (tests/v0.7/02).
 - **Live input** (screen capture, `open_pipewire`): no render-ahead (a frame can't be prepared before it
   arrives). Each refresh `Pipeline::produce_live` takes the newest captured frame and either shows it (low
   latency) or generates the moment one frame interval ago between the last two (smooth) (tests/v0.4).
@@ -136,7 +142,9 @@ FFmpeg/NVDEC ─► NV12 (CUDA) ─►     Pipeline::produce(next grid position)
     DLL. The DLL accepts calls only from a module named `nvngx.dll`, found from the return address, so the helper's
     caller module has that name and is built without tail calls (spike S11). Frames go through a `/dev/shm` file
     that both GPUs map (host-pointer import in the helper, CUDA DMA in Nitid); Wine gives no fd for shared GPU memory
-    (S12). The helper's settings are read when the effect is created: changing style or intensity re-creates it.
+    (S12). The model settings are read when a layer's effect is created: changing one re-creates that layer's effect
+    (the other layers keep theirs). A layer's GPU timestamps are written even when it is skipped: reading query
+    results waits for every query in the range (tests/v0.7/02).
 
 ## Where planned features go
 

@@ -8,6 +8,55 @@ release workflow puts that section at the top of the GitHub release, followed by
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-29
+
+DLSS 5 with several layers, each with its own controls (Veyra-style stacking), and screen capture that asks which
+screen or window every time.
+Test results: [tests/v0.7](https://github.com/GearHead87/Nitid/blob/main/tests/v0.7/README.md).
+
+### Added
+- **DLSS 5 layers**: up to 4 DLSS 5 passes, each running on the previous one's result, each with its own controls.
+  In the settings panel: layer tabs with "+", On / Copy / Reset / Remove. On the command line:
+  `--enhance-layer SPEC`, repeated (`nitid` and `nitid-cli bench`). For example,
+  `--enhance-layer style=natural,intensity=0.8 --enhance-layer style=cinematic,strength=0.5`.
+  - **One trip per frame**: all layers run on the GPU inside the helper, one after another. Each extra layer adds
+    its own GPU time (about 4.3 ms at 1080p on an RTX 5080) and about 400 MB of GPU memory. Four layers at 1080p
+    manage 53 real frames per second.
+  - **No change for one layer**: one default layer gives exactly the 0.6.0 picture.
+- **Model controls per layer**, besides style and intensity:
+  - local tone (0–100%): how much the model changes light and shade. At 0 the original lighting stays and detail is still re-rendered.
+  - local structure (0–100%): how much detail and texture it adds.
+  - skin (0–200%): skin detail. By default skin follows local structure.
+- **Mix controls per layer**, applied after the model, every frame:
+  - strength (0–200%): how much of the layer's change is kept.
+  - brightness change (0–200%) and colour change (0–200%): the light / shade part and the colour part of the change.
+    For example, colour change 0 gives DLSS 5's shading and detail with the video's own colours.
+- **Bench**: the GPU time of each layer.
+- **Screen capture: change what is captured**: **W** or the new **Change...** button in the live control bar opens the desktop's dialog again.
+
+### Changed
+- **Screen capture asks which screen or window every time.** Before, the desktop remembered the first choice, and
+  there was no way to pick another one. The old saved choice is deleted. `--remember-capture` brings back the
+  old behaviour (no dialog after the first time).
+- Engine API:
+  - **Settings:** `Settings::dlss5_layers` (`std::array<Dlss5Layer, kMaxDlss5Layers>`) and `dlss5_layer_count` replace
+    `dlss5_style` and `dlss5_intensity`.
+  - **New functions:** `dlss5_layer_spec()`, `parse_dlss5_layer()`, `set_dlss5_layers()`, `dlss5_layer_name()`, `dlss5_active_layers()`.
+  - **Stats:** `Stats` gained `enhance_layers` and `avg.enhance_layer_gpu_ms`.
+  - **Screen capture:** `ScreenCaptureOptions::remember` is now off by default.
+- **Keys:** N and [ / ] change the first DLSS 5 layer.
+- **Helper protocol:** version 2. The helper and libnitid always ship together.
+
+### Fixed
+- **Screen capture dialog:** when Nitid stops waiting (quit, or opening something else), it is now withdrawn
+  instead of staying on the desktop.
+
+### Known limits
+- **Cost:** each layer costs about as much as the first one. Two layers after upscaling to 4K manage only about 29 real
+  frames per second. Auto placement runs DLSS 5 before upscaling at 4K (two layers: 79 fps).
+- **Changing a layer's model setting** re-creates that layer's effect (about 0.1 s). Its history starts over.
+- **Taste:** what the layers and controls do to the look is a matter of taste. The tests show how much each one changes.
+
 ## [0.6.0] - 2026-11-29
 
 DLSS 5 (NVIDIA DLSS Neural Rendering) on Linux: a new "Enhance" stage that re-renders lighting, skin and materials,
@@ -200,7 +249,8 @@ display, on Linux. Test results: [tests/v0.1](https://github.com/GearHead87/Niti
 - No audio, no seeking, no on-screen menu and no HDR output yet.
 - Needs an NVIDIA RTX GPU; frame generation needs RTX 40 or 50.
 
-[Unreleased]: https://github.com/GearHead87/Nitid/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/GearHead87/Nitid/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/GearHead87/Nitid/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/GearHead87/Nitid/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/GearHead87/Nitid/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/GearHead87/Nitid/compare/v0.3.0...v0.4.0

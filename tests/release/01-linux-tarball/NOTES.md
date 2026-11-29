@@ -79,6 +79,27 @@ Found while building: Ubuntu 24.04's Vulkan headers only know the old name of th
 - **Release vs developer build.** Identical frames for VSR, FSR, DLSS + DLSS frame gen 4x, and the new VSR high + DLSS 5 job (`377f50d1…`).
 - **Earlier rows.** The DLSS 4/5 rows from 0.5 are unchanged.
 
+## 0.7.0 (2026-11-29)
+
+[output-2026-11-29-v0.7.0.md](output-2026-11-29-v0.7.0.md): tarball 13 MB.
+- **What's new in the tarball:**
+  - the helper with DLSS 5 layers (protocol 2, the mix shader built in);
+  - `--enhance-layer`;
+  - screen capture that asks every time.
+- **Playback:**
+  - **one layer:** helper ready after 779 ms, DLSS 5 5.61 ms per frame, 165 fps, 0 missed refreshes;
+  - **two layers** (default + cinematic with strength 50% and colour change 0): 9.85 ms per frame (GPU 8.62), 165 fps, 1 missed refresh.
+  - **Cleanup:** no helper processes or `/dev/shm` files left afterwards.
+- **Release vs developer build.** Identical frames for all earlier jobs, including DLSS 5 (`377f50d1…`, unchanged since 0.6.0), and for the new
+  two-layer job (`006ac2a7…`).
+- **Found and fixed during this test.**
+  - **Leftover helper.** The first run found a helper from an earlier developer-build run still running, busy, after its Nitid was gone.
+    The helper now has a watchdog thread, never blocks on GPU timestamps, and Nitid ends it by its pid
+    ([tests/v0.7/02 F](../../v0.7/02-dlss5-layers/NOTES.md)). In the final run, 0 were left.
+  - **The test itself.** It found the DLSS 5 DLL only after pointing `XDG_DATA_HOME` into its temp folder, and that broke once the separate DLL copy was removed. Fixed.
+- **Noise.** One run of the 4K DLSS lite window showed 29 fps and 101 missed refreshes. The final run of the same build showed 165 fps and 0 missed:
+  that was the desktop, as noted before. The 22 missed refreshes on the live test pattern are the same kind of burst.
+
 ## Findings
 
 - **The DLSS runtime comes from NVIDIA's GitHub SDK repository** (raw files at a pinned tag, SHA-256 checked by

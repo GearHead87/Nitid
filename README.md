@@ -6,7 +6,7 @@ From the Latin *nitidus*, "shining, gleaming, polished", from *nitere*, "to shin
 
 AI upscaling and AI frame generation for video and screen capture on Linux, with NVIDIA RTX GPUs (NVIDIA VFX
 Video Super Resolution and Video Frame Generation, and NVIDIA DLSS upscaling and frame generation up to 6x),
-paced to your display's refresh rate. Optional: DLSS 5 neural rendering through Proton.
+paced to your display's refresh rate. Optional: DLSS 5 neural rendering through Proton, up to 4 layers with their own controls.
 
 ## Install (Linux x86_64)
 

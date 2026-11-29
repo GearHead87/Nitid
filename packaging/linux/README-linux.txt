@@ -23,12 +23,12 @@ Start
        ./bin/nitid-cli info
   4. Play a video:
        ./bin/nitid video.mp4        (or start ./bin/nitid and open / drop a file in the window)
-     or enhance a screen or window (the desktop asks which one):
+     or enhance a screen or window (the desktop asks which one, every time; W or "Change..." picks another):
        ./bin/nitid --capture-screen
 
 In the player, move the mouse for the controls (seek bar, volume, Settings and Stats panels); F1 lists the keys.
 Space pause, Left/Right seek, Up/Down volume, M mute, V upscaler (VSR / DLSS / FSR 1 / NIS / off), G frame gen,
-D frame gen VFX / DLSS, 0 2 3 4 6 frames per source frame, E DLSS 5, N DLSS 5 style, [ ] DLSS 5 intensity,
+D frame gen VFX / DLSS, 0 2 3 4 6 frames per source frame, E DLSS 5, N DLSS 5 style, [ ] DLSS 5 intensity (DLSS 5 layers and their controls: Settings panel or --enhance-layer),
 X compare original | Nitid, L live mode, P settings, I stats, Tab hide controls, F or double-click fullscreen, Esc quit.
 All options: ./bin/nitid --help   and   ./bin/nitid-cli --help
 
