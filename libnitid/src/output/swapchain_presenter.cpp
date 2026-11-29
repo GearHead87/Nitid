@@ -18,20 +18,6 @@ double now_s()
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-void barrier(VkCommandBuffer cb, VkImage img, VkImageLayout from, VkImageLayout to, VkAccessFlags src_access,
-             VkAccessFlags dst_access, VkPipelineStageFlags src_stage, VkPipelineStageFlags dst_stage)
-{
-    VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
-    b.srcAccessMask = src_access;
-    b.dstAccessMask = dst_access;
-    b.oldLayout = from;
-    b.newLayout = to;
-    b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    b.image = img;
-    b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    vkCmdPipelineBarrier(cb, src_stage, dst_stage, 0, 0, nullptr, 0, nullptr, 1, &b);
-}
-
 } // namespace
 
 SwapchainPresenter::SwapchainPresenter(gpu::VulkanContext& vk, gpu::CudaContext& cuda, VkSurfaceKHR surface,
@@ -64,8 +50,8 @@ SwapchainPresenter::~SwapchainPresenter()
     cuStreamSynchronize(stream_);
     destroy_swapchain();
     for (auto& s : slots_) {
-        free_image(s.img);
-        free_image(s.orig);
+        free_upload_image(vk_, s.img);
+        free_upload_image(vk_, s.orig);
         s.ready.reset();
         vkDestroySemaphore(vk_.device, s.acquired, nullptr);
         vkDestroyFence(vk_.device, s.fence, nullptr);
@@ -157,67 +143,12 @@ void SwapchainPresenter::resize(pipeline::Size window)
     dirty_ = true;
 }
 
-void SwapchainPresenter::free_image(Img& i)
-{
-    if (i.image) vkDestroyImage(vk_.device, i.image, nullptr);
-    if (i.memory) vkFreeMemory(vk_.device, i.memory, nullptr);
-    i.image = VK_NULL_HANDLE;
-    i.memory = VK_NULL_HANDLE;
-    i.buffer.reset();
-    i.size = {};
-}
-
-void SwapchainPresenter::ensure_image(Img& i, pipeline::Size size)
-{
-    if (i.size == size && i.image) return;
-    free_image(i);
-    i.buffer = std::make_unique<gpu::SharedBuffer>(vk_, VkDeviceSize(size.w) * size.h * 4);
-    VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
-    ci.imageType = VK_IMAGE_TYPE_2D;
-    ci.format = VK_FORMAT_R8G8B8A8_UNORM;
-    ci.extent = {size.w, size.h, 1};
-    ci.mipLevels = 1;
-    ci.arrayLayers = 1;
-    ci.samples = VK_SAMPLE_COUNT_1_BIT;
-    ci.tiling = VK_IMAGE_TILING_OPTIMAL;
-    ci.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-    NITID_VK(vkCreateImage(vk_.device, &ci, nullptr, &i.image));
-    VkMemoryRequirements r;
-    vkGetImageMemoryRequirements(vk_.device, i.image, &r);
-    VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-    ai.allocationSize = r.size;
-    ai.memoryTypeIndex = vk_.memory_type(r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    NITID_VK(vkAllocateMemory(vk_.device, &ai, nullptr, &i.memory));
-    NITID_VK(vkBindImageMemory(vk_.device, i.image, i.memory, 0));
-    i.size = size;
-}
-
 void SwapchainPresenter::save_capture(VkBuffer, VkDeviceMemory mem)
 {
     void* map = nullptr;
     NITID_VK(vkMapMemory(vk_.device, mem, 0, VK_WHOLE_SIZE, 0, &map));
-    const auto* px = static_cast<const uint8_t*>(map);
-    const bool bgra = format_ == VK_FORMAT_B8G8R8A8_UNORM;
-    std::vector<uint8_t> rgb(size_t(extent_.width) * extent_.height * 3);
-    for (size_t i = 0; i < size_t(extent_.width) * extent_.height; ++i) {
-        rgb[i * 3 + 0] = px[i * 4 + (bgra ? 2 : 0)];
-        rgb[i * 3 + 1] = px[i * 4 + 1];
-        rgb[i * 3 + 2] = px[i * 4 + (bgra ? 0 : 2)];
-    }
+    write_ppm(capture_path_, static_cast<const uint8_t*>(map), extent_.width, extent_.height, format_ == VK_FORMAT_B8G8R8A8_UNORM);
     vkUnmapMemory(vk_.device, mem);
-    if (FILE* f = std::fopen(capture_path_.c_str(), "wb")) {
-        std::fprintf(f, "P6 %u %u 255\n", extent_.width, extent_.height);
-        std::fwrite(rgb.data(), 1, rgb.size(), f);
-        std::fclose(f);
-        log::info("saved window image {}x{} to {}", extent_.width, extent_.height, capture_path_);
-    } else {
-        log::error("cannot write {}", capture_path_);
-    }
-}
-
-double SwapchainPresenter::present(CUdeviceptr frame, pipeline::Size size)
-{
-    return present(frame, size, 0, {}, 0.5f);
 }
 
 double SwapchainPresenter::present(CUdeviceptr frame, pipeline::Size size, CUdeviceptr orig, pipeline::Size orig_size,
@@ -245,8 +176,8 @@ double SwapchainPresenter::present(CUdeviceptr frame, pipeline::Size size, CUdev
     const bool has_frame = frame && size.w && size.h;
     const bool has_orig = has_frame && orig && orig_size.w && orig_size.h;
     if (has_frame) {
-        ensure_image(s.img, size);
-        if (has_orig) ensure_image(s.orig, orig_size);
+        ensure_upload_image(vk_, s.img, size);
+        if (has_orig) ensure_upload_image(vk_, s.orig, orig_size);
         auto t0 = SteadyClock::now();
         NITID_CU(cuMemcpyDtoDAsync(s.img.buffer->ptr(), frame, size_t(size.w) * size.h * 4, stream_));
         if (has_orig) NITID_CU(cuMemcpyDtoDAsync(s.orig.buffer->ptr(), orig, size_t(orig_size.w) * orig_size.h * 4, stream_));
@@ -263,60 +194,18 @@ double SwapchainPresenter::present(CUdeviceptr frame, pipeline::Size size, CUdev
     NITID_VK(vkBeginCommandBuffer(cb, &bi));
     VkImage target = images_[idx];
     const auto T = VK_PIPELINE_STAGE_TRANSFER_BIT;
-    barrier(cb, target, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT,
+    image_barrier(cb, target, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT,
             VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, T);
-    VkClearColorValue black{{0, 0, 0, 1}};
-    VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    vkCmdClearColorImage(cb, target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &range);
-    if (has_frame) {
-        auto upload = [&](Img& im) {
-            barrier(cb, im.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
-                    VK_ACCESS_TRANSFER_WRITE_BIT, T, T);
-            VkBufferImageCopy c{};
-            c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            c.imageExtent = {im.size.w, im.size.h, 1};
-            vkCmdCopyBufferToImage(cb, im.buffer->buffer(), im.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
-            barrier(cb, im.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                    VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, T, T);
-        };
-        upload(s.img);
-        if (has_orig) upload(s.orig);
-        barrier(cb, target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, T, T);  // clear before blit
-        pipeline::Size out{extent_.width, extent_.height};
-        pipeline::Rect r = pipeline::centre(pipeline::fit(size, out), out);
-        video_rect_ = r;
-        // Blit the part [u0, u1) (fractions of the width) of an image onto the same part of the picture rectangle.
-        auto blit_part = [&](const Img& im, float u0, float u1) {
-            const int32_t sx0 = int32_t(std::lround(u0 * im.size.w)), sx1 = int32_t(std::lround(u1 * im.size.w));
-            const int32_t dx0 = r.x + int32_t(std::lround(u0 * r.w)), dx1 = r.x + int32_t(std::lround(u1 * r.w));
-            if (sx1 <= sx0 || dx1 <= dx0) return;
-            VkImageBlit blit{};
-            blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            blit.srcOffsets[0] = {sx0, 0, 0};
-            blit.srcOffsets[1] = {sx1, int32_t(im.size.h), 1};
-            blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            blit.dstOffsets[0] = {dx0, r.y, 0};
-            blit.dstOffsets[1] = {dx1, r.y + int32_t(r.h), 1};
-            VkFilter filter = (r.w == im.size.w && r.h == im.size.h) ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
-            vkCmdBlitImage(cb, im.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                           1, &blit, filter);
-        };
-        if (has_orig) {
-            const float u = std::clamp(split, 0.0f, 1.0f);
-            blit_part(s.orig, 0.0f, u);  // the original, plainly scaled (what a normal player shows)
-            blit_part(s.img, u, 1.0f);   // Nitid's picture
-        } else {
-            blit_part(s.img, 0.0f, 1.0f);
-        }
-    }
+    if (auto r = record_video(cb, target, {extent_.width, extent_.height}, has_frame ? &s.img : nullptr,
+                              has_orig ? &s.orig : nullptr, split))
+        video_rect_ = *r;
     VkImageLayout last = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     VkAccessFlags last_access = VK_ACCESS_TRANSFER_WRITE_BIT;
     VkPipelineStageFlags last_stage = T;
     // The app's overlay, drawn on top of the video with dynamic rendering.
     if (overlay_ && can_overlay_) {
         const auto C = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        barrier(cb, target, last, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
+        image_barrier(cb, target, last, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
                 VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, T, C);
         VkRenderingAttachmentInfo att{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         att.imageView = views_[idx];
@@ -350,7 +239,7 @@ double SwapchainPresenter::present(CUdeviceptr frame, pipeline::Size size, CUdev
         mai.memoryTypeIndex = vk_.memory_type(r.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
         NITID_VK(vkAllocateMemory(vk_.device, &mai, nullptr, &cap_mem));
         NITID_VK(vkBindBufferMemory(vk_.device, cap_buf, cap_mem, 0));
-        barrier(cb, target, last, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, last_access, VK_ACCESS_TRANSFER_READ_BIT, last_stage, T);
+        image_barrier(cb, target, last, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, last_access, VK_ACCESS_TRANSFER_READ_BIT, last_stage, T);
         VkBufferImageCopy c{};
         c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         c.imageExtent = {extent_.width, extent_.height, 1};
@@ -359,7 +248,7 @@ double SwapchainPresenter::present(CUdeviceptr frame, pipeline::Size size, CUdev
         last_access = VK_ACCESS_TRANSFER_READ_BIT;
         last_stage = T;
     }
-    barrier(cb, target, last, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, last_access, 0, last_stage, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
+    image_barrier(cb, target, last, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, last_access, 0, last_stage, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
     NITID_VK(vkEndCommandBuffer(cb));
 
     VkSemaphore waits[2] = {s.acquired, has_frame ? s.ready->vk() : VK_NULL_HANDLE};

@@ -40,7 +40,7 @@ struct Engine::Impl {
     std::unique_ptr<dlss::Runtime> dlss;  // DLSS module (optional); started once the device exists
     std::shared_ptr<dlss5::Host> dlss5;   // DLSS 5 helper (optional), shared by the pipelines
 
-    std::unique_ptr<output::SwapchainPresenter> presenter;
+    std::unique_ptr<output::Presenter> presenter;
     std::unique_ptr<input::FrameSource> source;
     input::PipeWireCapture* capture = nullptr;  // = source when live
     std::unique_ptr<pipeline::Pipeline> pipe;
