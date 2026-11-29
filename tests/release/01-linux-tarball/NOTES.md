@@ -130,6 +130,21 @@ Found while building: Ubuntu 24.04's Vulkan headers only know the old name of th
   repeats and the second full run gave the 0.8.0 hashes. The second run, with nobody typing, matched 0.8.0 in every
   row.
 
+## 0.10.0 (2026-11-30)
+
+[output-2026-11-30-v0.10.0.md](output-2026-11-30-v0.10.0.md): tarball 38 MB (was 13 MB: Qt 6.12.1 for `nitid-qt`).
+- **nitid-qt from the tarball** (bundled Qt, found through `bin/qt.conf` and RPATH): plays with the controls and the
+  settings panel at 165 fps, sound in sync (A/V −1.1 ms), no Qt warnings; two DLSS 5 layers while recording (HEVC
+  2048x1152 with AAC, no helper left); its picture is bit for bit the tarball `nitid`'s; the open screen runs.
+- **Everything else as 0.9.0:** every `nitid` row, the camera, presets, and identical frames to the developer build in
+  all seven jobs (the same hashes as 0.9.0).
+- **The test found a real bug:** `nitid-qt` from the tarball couldn't load its interface ("Module NitidQt contains no
+  type named Main"). Its QML was embedded outside Qt's standard place (`NO_RESOURCE_TARGET_PATH`); in the build tree it
+  still worked because Qt found the module's folder next to the program. Fixed (QML under `qrc:/qt/qml/NitidQt`),
+  checked with that folder hidden, then the full test above.
+- **Test script fixes:** the newest tarball in `out/` is now picked in version order (`0.9.0` sorted after `0.10.0`,
+  so two runs tested the old tarball); `nitid-qt` added to the test.
+
 ## Findings
 
 - **The DLSS runtime comes from NVIDIA's GitHub SDK repository** (raw files at a pinned tag, SHA-256 checked by

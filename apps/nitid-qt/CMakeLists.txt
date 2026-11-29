@@ -6,12 +6,12 @@
 
 cmake_minimum_required(VERSION 3.25)
 
-project(nitid-qt VERSION 0.9.0 LANGUAGES CXX)
+project(nitid-qt VERSION 0.10.0 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 
 if(NOT TARGET nitid::nitid)
-  find_package(libnitid 0.9 CONFIG REQUIRED)
+  find_package(libnitid 0.10 CONFIG REQUIRED)
 endif()
 find_package(Qt6 6.7 REQUIRED COMPONENTS Gui Qml Quick QuickControls2)
 find_package(Qt6 6.7 QUIET COMPONENTS WaylandClient)  # (if present) makes its Wayland platform plugin known to the deploy step
@@ -37,7 +37,6 @@ set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(nitid-qt
   URI NitidQt
   VERSION 1.0
-  NO_RESOURCE_TARGET_PATH
   SOURCES src/video_item.hpp src/video_item.cpp
   QML_FILES
     qml/Main.qml qml/ControlBar.qml qml/SettingsPanel.qml qml/LayerEditor.qml qml/StatsPanel.qml qml/KeysPanel.qml

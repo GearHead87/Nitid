@@ -8,6 +8,8 @@ release workflow puts that section at the top of the GitHub release, followed by
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-11-29
+
 Phase 7, part 2: **`nitid-qt`**, the player with a Qt Quick interface, next to `nitid` (which keeps its Dear ImGui
 overlay). Same engine, same player logic, same options, keys, presets and picture. Test results:
 [tests/v0.10](https://github.com/GearHead87/Nitid/blob/main/tests/v0.10/README.md).
@@ -361,7 +363,8 @@ display, on Linux. Test results: [tests/v0.1](https://github.com/GearHead87/Niti
 - No audio, no seeking, no on-screen menu and no HDR output yet.
 - Needs an NVIDIA RTX GPU; frame generation needs RTX 40 or 50.
 
-[Unreleased]: https://github.com/GearHead87/Nitid/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/GearHead87/Nitid/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/GearHead87/Nitid/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/GearHead87/Nitid/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/GearHead87/Nitid/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/GearHead87/Nitid/compare/v0.6.0...v0.7.0

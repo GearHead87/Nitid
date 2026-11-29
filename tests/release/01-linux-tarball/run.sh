@@ -20,7 +20,7 @@ if [ "${1:-}" != "--no-build" ]; then
   "$root/packaging/linux/docker-build.sh" "$root/out" 2>&1 | grep -E '^>> |tests passed|newest|bundled|check passed|smoke test passed|^/.* -> '
   echo '```'
 fi
-tarball=$(ls "$root"/out/nitid-*-linux-x86_64.tar.gz | tail -1)
+tarball=$(ls "$root"/out/nitid-*-linux-x86_64.tar.gz | sort -V | tail -1)  # version order: 0.10 after 0.9
 (cd "$root/out" && sha256sum -c "$(basename "$tarball").sha256")
 tar -xzf "$tarball" -C "$tmp"
 app=$(ls -d "$tmp"/nitid-*-linux-x86_64)

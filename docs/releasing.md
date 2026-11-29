@@ -38,7 +38,7 @@ Built by [packaging/linux/build-release.sh](../packaging/linux/build-release.sh)
 
 ```
 nitid-X.Y.Z-linux-x86_64/
-  bin/nitid, bin/nitid-cli      programs (RPATH $ORIGIN/../lib)
+  bin/nitid, bin/nitid-qt, bin/nitid-cli   programs (RPATH $ORIGIN/../lib); bin/qt.conf points nitid-qt at lib/qt6
   bin/nitid-setup-vfx           installs NVIDIA's VFX runtime for this user
   bin/nitid-setup-dlss          installs NVIDIA's DLSS runtime for this user
   bin/nitid-setup-dlss5         installs a user-supplied nvngx_dlssnr.dll (DLSS 5)
@@ -47,6 +47,7 @@ nitid-X.Y.Z-linux-x86_64/
   lib/nitid/dlss5/              DLSS 5 helper: nitid-dlss5-helper.exe + nvngx.dll (Windows, MinGW; runs under Proton)
   lib/libav*.so, libsw*.so      FFmpeg 9.1, LGPL, NVDEC decoding, NVENC encoding, MKV/MP4/MOV (packaging/linux/build-deps.sh)
   lib/libSDL3.so.0              SDL 3
+  lib/libQt6*.so.6, lib/qt6/    Qt 6.12.1, LGPL (libraries; plugins and QML modules), for nitid-qt (build-deps.sh, Qt's deploy API)
   README.txt
   share/doc/nitid/              CHANGELOG.md, README.md, THIRD-PARTY-NOTICES.md, licenses/
 ```

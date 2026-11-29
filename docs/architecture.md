@@ -1,4 +1,4 @@
-# Nitid architecture (0.9)
+# Nitid architecture (0.10)
 
 How the code is organised, how a frame moves through it, and where each planned feature plugs in.
 For the overall plan see [PLAN.md](../PLAN.md); for build steps see [building.md](building.md).
@@ -12,6 +12,7 @@ For the overall plan see [PLAN.md](../PLAN.md); for build steps see [building.md
 | `libnitid/dlss5-helper/` | `nitid-dlss5-helper.exe` + `nvngx.dll`: a Windows program (MinGW) that runs NVIDIA's DLSS Neural Rendering DLL under Proton; talks to libnitid through a shared `/dev/shm` file (`protocol.h`) | Vulkan headers only; at run time Proton and a user-supplied `nvngx_dlssnr.dll` |
 | `apps/core/` | Shared player logic for the GUI apps (`nitid_app_core`, static): `Player` (sources, actions, presets, recording / camera, notices, title, terminal output, test hooks), the GUI command line, keys.conf, stats text. No drawing | libnitid, SDL3 (key names), CLI11 |
 | `apps/nitid/` | GUI player (`nitid`): SDL window + Dear ImGui interface on `apps/core` | apps/core, SDL3, Dear ImGui (downloaded at configure time) |
+| `apps/nitid-qt/` | GUI player (`nitid-qt`): Qt Quick (QML) interface on `apps/core`, Qt on the engine's Vulkan device, texture output. `bridge.*`: QML calls queued to Qt's render thread (the only thread using the engine), snapshots of the state back to the GUI thread | apps/core, Qt 6.7+ (Gui, Qml, Quick, QuickControls2), SDL3 (key codes) |
 | `apps/nitid-cli/` | Headless tool (`nitid-cli`) | libnitid, CLI11 |
 
 Each is its own CMake project. The combined build links the in-tree engine; standalone app builds use
@@ -190,5 +191,5 @@ FFmpeg/NVDEC ─► NV12 (CUDA) ─►     Pipeline::produce(next grid position)
 | Virtual camera (5) | ✅ 0.8: `output/v4l2_camera.*`; `nitid-cli camera`; player `--camera` / F10 | needs v4l2loopback loaded (root, once per boot) |
 | Arch package (5) | `packaging/arch/PKGBUILD` | postponed |
 | Shared app core (7) | ✅ 0.9: `apps/core/` (`Player`, `parse_app_options`, keys, stats text) | `nitid` identical to 0.8.0 (tests/v0.9/01) |
-| Qt Quick interface (7) | 0.9: engine texture output (`output/texture_presenter.*`, spike Q1); 0.10: `apps/nitid-qt/` | Qt adopts the engine's instance + device; engine calls on Qt's render thread |
+| Qt Quick interface (7) | ✅ 0.9: engine texture output (`output/texture_presenter.*`, spike Q1); 0.10: `apps/nitid-qt/` | Qt adopts the engine's instance + device; engine calls on Qt's render thread; tarball bundles Qt 6.12.1 |
 | More CLI commands | `apps/nitid-cli/src/commands/<name>.cpp` + register in `commands.hpp` | one file per subcommand |

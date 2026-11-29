@@ -35,7 +35,11 @@ cmake --build build
 ctest --test-dir build                # unit tests (no GPU needed)
 ```
 
-Options: `-DNITID_BUILD_GUI=OFF`, `-DNITID_BUILD_CLI=OFF`, `-DNITID_BUILD_TESTS=OFF`,
+`nitid-qt` needs Qt 6.7+ (Gui, Qml, Quick, QuickControls2; Arch: `qt6-base qt6-declarative`); without it the build
+skips `nitid-qt` with a warning.
+
+Options: `-DNITID_BUILD_GUI=OFF`, `-DNITID_BUILD_CLI=OFF`, `-DNITID_BUILD_QT=OFF` (`-DNITID_REQUIRE_QT=ON`: fail
+without Qt), `-DNITID_DEPLOY_QT=ON` (install Qt with it, for the tarball), `-DNITID_BUILD_TESTS=OFF`,
 `-DNITID_VFX_INCLUDE_DIR=...`, `-DNITID_VFX_RUNTIME_DIR=...`, `-DNITID_DLSS_SDK_DIR=...`,
 `-DNITID_DLSS_RUNTIME_DIR=...`, `-DNITID_PTX_ARCH=compute_75`.
 Building components separately (engine installed, apps against it) is described in PLAN.md section 6.
