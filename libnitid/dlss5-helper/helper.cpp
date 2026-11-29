@@ -385,6 +385,25 @@ int linux_pid()
     return std::atoi(buf);
 }
 
+// Ends the helper if Nitid is gone or quitting takes too long, whatever the main thread is doing (e.g. stuck in a
+// driver call): the helper must never outlive Nitid.
+DWORD WINAPI watchdog(void*)
+{
+    int quitting_ms = 0;
+    for (;;) {
+        Sleep(500);
+        if (g_sh->nitid_pid > 0 && !process_alive(g_sh->nitid_pid)) {
+            std::fprintf(stderr, "nitid-dlss5-helper: Nitid is gone, exiting\n");
+            TerminateProcess(GetCurrentProcess(), 3);
+        }
+        quitting_ms = g_sh->quit ? quitting_ms + 500 : 0;
+        if (quitting_ms > 5000) {
+            std::fprintf(stderr, "nitid-dlss5-helper: shutting down took over 5 s, exiting\n");
+            TerminateProcess(GetCurrentProcess(), 4);
+        }
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -412,6 +431,7 @@ int main(int argc, char** argv)
     NitidDlss5Shared& sh = *g_sh;
     if (sh.magic != NITID_DLSS5_MAGIC || sh.version != NITID_DLSS5_VERSION) fail("protocol mismatch (version %u)", sh.version);
     sh.helper_pid = linux_pid();
+    CreateThread(nullptr, 0, watchdog, nullptr, 0, nullptr);
     const uint32_t max_w = sh.max_width, max_h = sh.max_height;
     const VkDeviceSize frame_bytes = VkDeviceSize(max_w) * max_h * 4;
 
@@ -596,13 +616,17 @@ int main(int argc, char** argv)
             vkCmdCopyImageToBuffer(cb, color.c.image, VK_IMAGE_LAYOUT_GENERAL, io.buf, 1, &c);
             submit();
             if (staged) std::memcpy(frames + frame_bytes, staging.map + frame_bytes, bytes);
-            uint64_t ts[2 + 2 * kLayers] = {};
-            vkGetQueryPoolResults(g.dev, qp, 0, 2 + 2 * n, sizeof ts, ts, sizeof(uint64_t),
-                                  VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
-            auto ms = [&](uint64_t a, uint64_t b) { return float(double(b - a) * g.ts_period / 1e6); };
-            sh.gpu_ms = ms(ts[0], ts[1]);
+            // Timestamps: only pairs that were written, and never waiting (the fence is done, so they are too; a
+            // query that was never written would make WAIT_BIT spin forever).
+            auto pair_ms = [&](uint32_t first) {
+                uint64_t ts[2] = {};
+                if (vkGetQueryPoolResults(g.dev, qp, first, 2, sizeof ts, ts, sizeof(uint64_t), VK_QUERY_RESULT_64_BIT) != VK_SUCCESS)
+                    return 0.0f;
+                return float(double(ts[1] - ts[0]) * g.ts_period / 1e6);
+            };
+            sh.gpu_ms = pair_ms(0);
             for (uint32_t i = 0; i < n; ++i)
-                if (ran[i]) sh.layer_gpu_ms[i] = ms(ts[2 + 2 * i], ts[3 + 2 * i]);
+                if (ran[i]) sh.layer_gpu_ms[i] = pair_ms(2 + 2 * i);
         }
         sh.result = r;
         sh.helper_ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();

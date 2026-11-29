@@ -132,3 +132,16 @@ for run_no in 1 2; do
     echo "| $(wc -w <<<"$L") ($L) | $(field '[0-9]+(?= missed refreshes)') | $(field 'Played:.*?, \K[0-9]+ output frames \([0-9]+ generated\)') | $(grep -oP 'Enhance: \K.*' "$log" | tail -1) |"
   done
 done
+
+echo
+echo "### F. The helper never outlives Nitid (Nitid killed while playing two layers)"
+echo
+hp() { ps -eo pid,cmd | grep -c '[n]itid-dlss5-helper.exe Z' || true; }
+echo "| Nitid ended by | Helper processes while playing | 0.5 s after | 2 s after |"
+echo "|---|---|---|---|"
+for sig in KILL TERM; do
+  "$nitid" "$sintel" --enhance-layer default --enhance-layer style=cinematic --start 14 --quit-after 30 --no-audio >/dev/null 2>&1 &
+  pid=$!; sleep 5; before=$(hp); kill -$sig $pid; wait $pid 2>/dev/null
+  sleep 0.5; a=$(hp); sleep 1.5; b=$(hp)
+  echo "| SIG$sig | $before | $a | $b |"
+done

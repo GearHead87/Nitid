@@ -24,9 +24,10 @@ tarball=$(ls "$root"/out/nitid-*-linux-x86_64.tar.gz | tail -1)
 (cd "$root/out" && sha256sum -c "$(basename "$tarball").sha256")
 tar -xzf "$tarball" -C "$tmp"
 app=$(ls -d "$tmp"/nitid-*-linux-x86_64)
+# (the developer's installed DLSS 5 DLL, found before XDG_DATA_HOME points into the temp folder)
+dlss5_dll="${DLSS5_DLL:-${XDG_DATA_HOME:-$HOME/.local/share}/nitid/dlss5/nvngx_dlssnr.dll}"
 export XDG_DATA_HOME="$tmp/xdg"     # nitid-setup-vfx installs here instead of ~/.local/share
 unset LD_LIBRARY_PATH NITID_VFX_DIR NITID_DLSS_DIR NITID_DLSS_MODULE NITID_DLSS5_DLL NITID_DLSS5_HELPER_DIR NITID_PROTON
-dlss5_dll="${DLSS5_DLL:-${XDG_DATA_HOME:-$HOME/.local/share}/nitid/dlss5/nvngx_dlssnr.dll}"
 
 echo
 echo "### Host libraries the binaries resolve (outside lib/)"
@@ -99,6 +100,9 @@ timeout 40 "$app/bin/nitid" "$media/src_1080p.mp4" --upscale dlss --frame-gen dl
 echo "== sintel_trailer-1080p.mp4 --enhance dlss5 --start 14 (DLSS 5 through the helper under Proton, VSR + frame gen)"
 timeout 60 "$app/bin/nitid" "$media/sintel_trailer-1080p.mp4" --enhance dlss5 --start 14 --quit-after 8 --volume 0.2 2>&1 \
   | grep -E 'DLSS 5: (ready|starting)|^(Display|Upscale|Enhance|FrameGen):' | sed 's/^.*DLSS 5: /DLSS 5: /' || true
+echo "== sintel_trailer-1080p.mp4, two DLSS 5 layers (0.7+: default + cinematic with a mix) --start 14"
+timeout 60 "$app/bin/nitid" "$media/sintel_trailer-1080p.mp4" --enhance-layer default --enhance-layer style=cinematic,strength=0.5,colour=0 \
+  --start 14 --quit-after 8 --volume 0.2 2>&1 | grep -E 'DLSS 5: ready|^(Display|Enhance|FrameGen):' | sed 's/^.*DLSS 5: /DLSS 5: /' || true
 echo "  helper processes left: $(pgrep -fc nitid-dlss5-helper || true), /dev/shm files left: $(ls /dev/shm | grep -c '^nitid-dlss5-' || true)"
 echo "== no file (open screen), 3 s"
 timeout 40 "$app/bin/nitid" --quit-after 3 >/dev/null 2>&1 && echo "ran, exit 0"
@@ -107,14 +111,14 @@ echo '```'
 echo
 echo "### Release build vs developer build: same bench output?"
 echo "540p -> 1080p, first 96 output frames, lossless: (1) VSR HIGH + frame gen MEDIUM 2x, (2) FSR 1 + seek to 4 s,"
-echo "(3) DLSS + DLSS frame generation 4x (0.5+), (4) VSR HIGH + DLSS 5 (0.6+)."
+echo "(3) DLSS + DLSS frame generation 4x (0.5+), (4) VSR HIGH + DLSS 5 (0.6+), (5) two DLSS 5 layers with a mix (0.7+)."
 echo '```'
 for job in "vsr --frame-gen medium --multiplier 2" "fsr --upscale fsr --start 4" "dlss --upscale dlss --frame-gen dlss --multiplier 4" \
-           "dlss5 --enhance dlss5 --start 14"; do
+           "dlss5 --enhance dlss5 --start 14" "dlss5x2 --enhance-layer default --enhance-layer style=cinematic,strength=0.5,colour=0 --start 14"; do
   read -r name args <<<"$job"
   for b in release dev; do
     cli=$([ $b = release ] && echo "$app/bin/nitid-cli" || echo "$dev_cli")
-    f="$media/lq_540p.mp4"; [ $name = dlss5 ] && f="$media/sintel_trailer-1080p.mp4"
+    f="$media/lq_540p.mp4"; [[ $name = dlss5* ]] && f="$media/sintel_trailer-1080p.mp4"
     # (the developer build gets the DLL through NITID_DLSS5_DLL; the release build from nitid-setup-dlss5)
     # shellcheck disable=SC2086
     NITID_DLSS5_DLL=$([ $b = dev ] && echo "$dlss5_dll") "$cli" bench "$f" --size 1920x1080 $args --frames 96 --lossless \

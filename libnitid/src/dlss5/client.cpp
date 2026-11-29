@@ -234,6 +234,8 @@ void Client::stop()
         int st = 0;
         while (waitpid(child_, &st, WNOHANG) == 0) {
             if (ms_since(t0) > 2000) {
+                // The helper itself is not in Proton's process group (Wine starts it in its own): end it by its pid.
+                if (sh_ && sh_->helper_pid > 0) kill(sh_->helper_pid, SIGKILL);
                 kill(-child_, SIGTERM);
                 waitpid(child_, &st, 0);
                 break;
@@ -241,6 +243,11 @@ void Client::stop()
             usleep(5000);
         }
         child_ = -1;
+    } else if (sh_ && sh_->helper_pid > 0 && sh_->state == NITID_DLSS5_READY) {
+        // (Proton already exited but left the helper: give it the same 2 s, then end it.)
+        const auto t0 = Clock::now();
+        while (kill(sh_->helper_pid, 0) == 0 && ms_since(t0) < 2000) usleep(5000);
+        if (kill(sh_->helper_pid, 0) == 0) kill(sh_->helper_pid, SIGKILL);
     }
     if (registered_) {
         cuda_.sync();

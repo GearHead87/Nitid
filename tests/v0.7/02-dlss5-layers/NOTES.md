@@ -114,3 +114,22 @@
 - **With frame generation.** Generated frames fill the screen between the DLSS 5 frames. With two layers, about 1215 instead of 1420 of about 1637 refreshes show a generated frame,
   because each real frame takes about 9 ms longer to prepare. The display rate is unchanged.
 - **Panel check.** The settings panel was checked in Nitid's own window image (`--capture-at`, two layers): tabs, controls and per-layer times render.
+
+## F. The helper never outlives Nitid
+
+- **Found in the release test.** A helper from the developer build was still running 16 minutes after its Nitid had gone, with its main thread busy in user mode.
+  The exact trigger did not come back in a dozen runs (bench, player, settings panel, quitting).
+  - **Likely cause:** a blocking read of GPU timestamps (`VK_QUERY_RESULT_WAIT_BIT`, which the driver spins on) for a query that a failed layer never wrote.
+  - **Why it stayed:** Nitid's stop only signalled Proton's process group, and the helper is not in it.
+- **Fixes:**
+  - **Timestamps:** the helper reads only the timestamp pairs that were written, without waiting (the frame's fence has already been waited for).
+  - **Watchdog thread:** every 0.5 s it ends the helper if Nitid's process is gone, or if quitting takes more than 5 s, whatever the
+    main thread is doing.
+  - **Nitid's stop:** it now also ends the helper by the Linux pid the helper reports.
+
+| Nitid ended by | Helper (and Proton) processes while playing | 0.5 s after | 2 s after |
+|---|---|---|---|
+| SIGKILL | 3 | 0 | 0 |
+| SIGTERM | 3 | 0 | 0 |
+
+(The command-line match counts the helper, Proton's launcher and Wine's loader for it.)
