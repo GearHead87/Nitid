@@ -46,6 +46,7 @@ constexpr std::array kActions = {
     ActionInfo{Action::ToggleCompare, "compare", "compare: original | Nitid side by side (drag to move the line)", SDLK_X, kNone},
     ActionInfo{Action::ToggleLiveMode, "live-mode", "screen capture: low latency / smooth (frame generation)", SDLK_L, kNone},
     ActionInfo{Action::NextPreset, "next-preset", "load the next saved preset", SDLK_K, kNone},
+    ActionInfo{Action::ToggleRecord, "record", "record the picture (and the file's sound) / stop", SDLK_F9, kNone},
     ActionInfo{Action::ResetStats, "reset-stats", "reset stats", SDLK_R, kNone},
     ActionInfo{Action::PrintStats, "print-stats", "print stats to the terminal", SDLK_S, kNone},
     ActionInfo{Action::OpenFile, "open-file", "open a file", SDLK_O, kNone},

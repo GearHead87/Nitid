@@ -54,6 +54,7 @@ enum class Action {
     OpenFile,
     CaptureScreen,
     NextPreset,
+    ToggleRecord,
 };
 
 struct ActionInfo {

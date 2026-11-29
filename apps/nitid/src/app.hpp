@@ -25,6 +25,11 @@ struct AppOptions {
     std::string pipewire;        // live input from a PipeWire node (id, name or serial) instead of a file
     bool capture_screen = false; // live input: screen capture through the desktop portal
     bool remember_capture = false; // let the desktop remember the screen/window choice (default: ask every time)
+    // Recording (F9): file name (start recording at once), folder, codec, quality
+    std::string record_file;
+    std::string record_dir;      // empty: ~/Videos/Nitid (XDG_VIDEOS_DIR)
+    nitid::VideoCodec record_codec = nitid::VideoCodec::Hevc;
+    int record_quality = 23;
     nitid::Settings settings;
     nitid::OpenOptions open;
     bool fullscreen = false;
@@ -77,6 +82,8 @@ private:
     KeyMap keys_;
     std::string last_preset_;  // next-preset (K) goes on from here
     void next_preset();
+    void toggle_record(const std::string& path = {});
+    bool was_recording_ = false;  // to notice when the engine ends a recording (seek, size change)
     double clock_now() const;
     std::chrono::steady_clock::time_point t_start_ = std::chrono::steady_clock::now();
     nitid::SourceInfo source_;

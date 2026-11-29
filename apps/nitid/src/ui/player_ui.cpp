@@ -72,6 +72,19 @@ void release_slider(const char* label, float& v, float lo, float hi, const char*
     if (tip && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip);
 }
 
+// The record button: "Rec" or, while recording, "REC m:ss" in red. Sets a.toggle_record when clicked.
+void record_button(const nitid::Stats& st, UiActions& a)
+{
+    const int t = int(st.record_s);
+    const std::string label = st.recording ? std::format("REC {}:{:02}###rec", t / 60, t % 60) : std::string("Rec###rec");
+    if (st.recording) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.75f, 0.12f, 0.12f, 1));
+    if (ImGui::Button(label.c_str(), ImVec2(ImGui::CalcTextSize("REC 00:00").x + ImGui::GetStyle().FramePadding.x * 2, 0))) a.toggle_record = true;
+    if (st.recording) ImGui::PopStyleColor();
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip(st.recording ? "Recording to %s\nClick or F9 to stop" : "Record the picture (and the file's sound) to ~/Videos/Nitid (F9)",
+                          st.record_path.c_str());
+}
+
 // One DLSS 5 layer's controls. Returns false if the user asked to remove the layer.
 bool dlss5_layer_editor(nitid::Dlss5Layer& l, int index, int count, bool& copy)
 {
@@ -197,10 +210,12 @@ void PlayerUi::control_bar(nitid::Engine& e, const nitid::SourceInfo& src, bool 
         ImGui::SameLine();
         ImGui::TextUnformatted(std::format("{}  |  {:.0f} fps in, {:.0f} ms to screen", st.capture_status, st.capture_fps,
                                            st.live_latency_ms).c_str());
-        ImGui::SameLine(ImGui::GetContentRegionMax().x - (ImGui::CalcTextSize("Change...").x + ImGui::CalcTextSize("Settings").x +
-                                                          ImGui::CalcTextSize("Stats").x + ImGui::CalcTextSize("?").x +
-                                                          ImGui::CalcTextSize("Fullscreen").x + style.FramePadding.x * 10 +
-                                                          style.ItemSpacing.x * 4));
+        ImGui::SameLine(ImGui::GetContentRegionMax().x - (ImGui::CalcTextSize("REC 00:00").x + ImGui::CalcTextSize("Change...").x +
+                                                          ImGui::CalcTextSize("Settings").x + ImGui::CalcTextSize("Stats").x +
+                                                          ImGui::CalcTextSize("?").x + ImGui::CalcTextSize("Fullscreen").x +
+                                                          style.FramePadding.x * 12 + style.ItemSpacing.x * 5));
+        record_button(st, a);
+        ImGui::SameLine();
         if (ImGui::Button("Change...")) a.capture_screen = true;
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Capture another screen or window (W): the desktop's dialog asks again");
         ImGui::SameLine();
@@ -232,8 +247,8 @@ void PlayerUi::control_bar(nitid::Engine& e, const nitid::SourceInfo& src, bool 
     const float vol_w = ImGui::GetFontSize() * 6;
     const float btn = ImGui::GetFrameHeight();
     auto text_btn_w = [&](const char* t) { return ImGui::CalcTextSize(t).x + style.FramePadding.x * 2; };
-    const float right = text_btn_w("Mute") + vol_w + text_btn_w("Settings") + text_btn_w("Stats") + text_btn_w("?") +
-                        text_btn_w(fullscreen ? "Window" : "Fullscreen") + style.ItemSpacing.x * 6;
+    const float right = text_btn_w("Mute") + vol_w + text_btn_w("REC 00:00") + text_btn_w("Settings") + text_btn_w("Stats") +
+                        text_btn_w("?") + text_btn_w(fullscreen ? "Window" : "Fullscreen") + style.ItemSpacing.x * 7;
     float bar_w = ImGui::GetContentRegionAvail().x - right;
     if (dur > 0 && bar_w > btn * 3) {
         float p = float(pos);
@@ -264,6 +279,8 @@ void PlayerUi::control_bar(nitid::Engine& e, const nitid::SourceInfo& src, bool 
     if (ImGui::SliderFloat("##vol", &vol, 0, 200, "%.0f %%")) e.set_volume(vol / 100);
     if (!src.has_audio) ImGui::EndDisabled();
     if (!src.has_audio && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("No sound: %s", src.audio.c_str());
+    ImGui::SameLine();
+    record_button(e.stats(), a);
     ImGui::SameLine();
     if (ImGui::Button("Settings")) state_.show_settings = !state_.show_settings;
     ImGui::SameLine();

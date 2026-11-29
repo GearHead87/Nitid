@@ -13,6 +13,7 @@ extern "C" {
 
 #include <cmath>
 #include <filesystem>
+#include <format>
 
 namespace nitid::output {
 
@@ -77,6 +78,7 @@ Recorder::Recorder(gpu::CudaContext& cuda, gpu::Kernels& kernels, const Recorder
     cfg_.width &= ~1u, cfg_.height &= ~1u;
     if (cfg_.width < 64 || cfg_.height < 64) failf("recording: frame size {}x{} too small", cfg_.width, cfg_.height);
     if (!kernels_.has_nv12()) fail("recording: the colour conversion kernel is not in this build");
+    NITID_CU(cuStreamCreate(&stream_, CU_STREAM_NON_BLOCKING));
 
     int r = avformat_alloc_output_context2(&a.out, nullptr, nullptr, path.c_str());
     if (r < 0 || !a.out) failf("recording: can't tell the container from \"{}\" (use .mkv, .mp4 or .mov)", path);
@@ -90,7 +92,7 @@ Recorder::Recorder(gpu::CudaContext& cuda, gpu::Kernels& kernels, const Recorder
     auto* dev = reinterpret_cast<AVHWDeviceContext*>(a.device->data);
     auto* cu = static_cast<AVCUDADeviceContext*>(dev->hwctx);
     cu->cuda_ctx = cuda_.ctx;
-    cu->stream = cuda_.stream;
+    cu->stream = stream_;
     if ((r = av_hwdevice_ctx_init(a.device)) < 0) failf("recording: CUDA device for FFmpeg: {}", av_err(r));
     a.frames = av_hwframe_ctx_alloc(a.device);
     auto* fc = reinterpret_cast<AVHWFramesContext*>(a.frames->data);
@@ -116,7 +118,7 @@ Recorder::Recorder(gpu::CudaContext& cuda, gpu::Kernels& kernels, const Recorder
     a.enc->color_range = AVCOL_RANGE_MPEG;
     if (a.out->oformat->flags & AVFMT_GLOBALHEADER) a.enc->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
     AVDictionary* eo = nullptr;
-    av_dict_set(&eo, "preset", "p5", 0);
+    av_dict_set(&eo, "preset", cfg_.preset, 0);
     av_dict_set(&eo, "tune", "hq", 0);
     av_dict_set(&eo, "rc", "vbr", 0);
     if (cfg_.options.bitrate_kbps > 0) {
@@ -149,7 +151,8 @@ Recorder::Recorder(gpu::CudaContext& cuda, gpu::Kernels& kernels, const Recorder
             if (src->start_time != AV_NOPTS_VALUE) a.audio_start += src->start_time;
             av_seek_frame(a.in, a.in_audio, a.audio_start, AVSEEK_FLAG_BACKWARD);
             a.apkt = av_packet_alloc();
-            audio_note_ = std::string("copied (") + avcodec_get_name(src->codecpar->codec_id) + ")";
+            audio_note_ = std::string("copied (") + avcodec_get_name(src->codecpar->codec_id) + ", from " +
+                          std::format("{:.3f}", cfg_.audio_from_s) + " s)";
         } else {
             if (a.in) avformat_close_input(&a.in);
             a.in_audio = -1;
@@ -192,6 +195,8 @@ Recorder::~Recorder()
             log::error("{}", e.what());
         }
     }
+    av_.reset();  // (FFmpeg's frames use the stream)
+    if (stream_) cuStreamDestroy(stream_);
 }
 
 void Recorder::add(CUdeviceptr rgba, uint32_t src_w, double t_s)
@@ -204,8 +209,8 @@ void Recorder::add(CUdeviceptr rgba, uint32_t src_w, double t_s)
         failf("recording: no encoder frame: {}", av_err(r));
     }
     kernels_.rgba_to_nv12(rgba, int(src_w), int(cfg_.width), int(cfg_.height), CUdeviceptr(f->data[0]), size_t(f->linesize[0]),
-                          CUdeviceptr(f->data[1]), size_t(f->linesize[1]), cuda_.stream);
-    cuda_.sync();
+                          CUdeviceptr(f->data[1]), size_t(f->linesize[1]), stream_);
+    NITID_CU(cuStreamSynchronize(stream_));
     f->pts = cfg_.constant_rate ? frames_ : int64_t(std::llround(t_s * 90000.0));
     if (!cfg_.constant_rate && frames_ > 0 && f->pts <= int64_t(std::llround(last_t_ * 90000.0))) f->pts = int64_t(std::llround(last_t_ * 90000.0)) + 1;
     last_t_ = double(f->pts) / (cfg_.constant_rate ? cfg_.fps : 90000.0);

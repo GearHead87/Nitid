@@ -20,6 +20,7 @@ struct UiActions {
     bool open_lut = false;           // choose a .cube LUT
     bool capture_screen = false;     // start screen capture
     bool toggle_fullscreen = false;
+    bool toggle_record = false;      // start / stop recording
     bool settings_changed = false;   // apply PlayerUi's copy of the settings
     bool quit = false;
 };

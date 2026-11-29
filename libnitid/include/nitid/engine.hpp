@@ -46,6 +46,7 @@ struct RecordResult {
     double duration_s = 0;
     std::uint64_t bytes = 0;
     std::string audio;  // "copied (aac)", "none (the file has no sound)", "off"
+    std::string ended;  // why it ended, if not by stop_recording(): "seeking ends a recording", ...
 };
 
 // What this machine can do. Filled in by Engine::create().
@@ -156,11 +157,17 @@ public:
 
     // --- Recording (0.8) ---------------------------------------------------------------------------
     // Headless output: every frame render_headless() produces from now on is encoded (constant frame rate =
-    // headless_fps()), with the file's sound from the current position. Throws nitid::Error if the file or the
-    // encoder can't be started.
+    // headless_fps()), with the file's sound from the current position.
+    // Window output: the picture shown (not the overlay), from the next frame on, at the work size; each new frame
+    // shown is encoded. Files: the recording's time is the video's (pausing pauses it) and the file's sound is
+    // copied; seeking, or the picture size changing, ends the recording (see last_recording()). Live input: video
+    // only, timed by arrival.
+    // Throws nitid::Error if the file or the encoder can't be started (window output: at the next frame, then the
+    // error is in last_recording().ended).
     void start_recording(const RecordOptions& options);
     RecordResult stop_recording();  // finishes the file (also done when the source closes)
     bool recording() const noexcept;
+    RecordResult last_recording() const;  // the last finished recording (window output: also one the engine ended)
 
 private:
     Engine();

@@ -35,6 +35,18 @@ int main(int argc, char** argv)
     cli.add_flag("--capture-screen", o.capture_screen, "Capture the screen (the desktop asks which screen or window) instead of a file");
     cli.add_flag("--remember-capture", o.remember_capture,
                  "Screen capture: let the desktop remember the choice and skip its dialog next time (default: it asks every time)");
+    cli.add_option("--record", o.record_file, "Record from the start into this file (.mkv / .mp4 / .mov); F9 starts / stops recording");
+    cli.add_option("--record-dir", o.record_dir, "Folder for recordings started with F9 (default: ~/Videos/Nitid)");
+    std::string record_codec = "hevc";
+    cli.add_option("--record-codec", record_codec, "Recording codec: hevc, h264, av1")
+        ->check([](const std::string& v) {
+            nitid::VideoCodec c;
+            return nitid::parse_video_codec(v, c) ? std::string() : "unknown codec " + v;
+        })
+        ->capture_default_str();
+    cli.add_option("--record-quality", o.record_quality, "Recording quality (NVENC CQ, lower = better), 1-51")
+        ->check(CLI::Range(1, 63))
+        ->capture_default_str();
     cli.add_option("--pipewire", o.pipewire, "Live input from a PipeWire video node (id, name or serial) instead of a file");
     cli.add_option("--start", o.start_s, "Start at this time in seconds");
     cli.add_flag("!--no-audio", o.open.audio, "Play without sound");
@@ -86,6 +98,7 @@ int main(int argc, char** argv)
         o.settings.compare = compare;
     }
 
+    nitid::parse_video_codec(record_codec, o.record_codec);
     std::sort(o.capture_at.begin(), o.capture_at.end());
     for (const auto& t : test_seeks) {
         double at = 0, to = 0;

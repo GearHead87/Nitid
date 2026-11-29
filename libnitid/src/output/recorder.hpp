@@ -21,6 +21,7 @@ struct RecorderConfig {
     bool constant_rate = true;       // timestamps from the frame count (export), else from add()'s time (window)
     std::string audio_file;          // copy this file's sound ("" = none) ...
     double audio_from_s = 0;         // ... from this point of the file on
+    const char* preset = "p5";       // NVENC preset: p5 for export, faster for recording while playing
 };
 
 class Recorder {
@@ -31,7 +32,8 @@ public:
     Recorder(const Recorder&) = delete;
     Recorder& operator=(const Recorder&) = delete;
 
-    // One frame: rgba is src_w pixels wide (tightly packed), at least width x height; written by work on cuda.stream.
+    // One frame: rgba is src_w pixels wide (tightly packed), at least width x height, complete (no GPU work pending
+    // on it). Converted on the recorder's own CUDA stream, so recording never waits for other threads' GPU work.
     // t_s: seconds since the recording started (used when not constant_rate).
     void add(CUdeviceptr rgba, uint32_t src_w, double t_s);
     // Flushes the encoder, writes the rest of the sound and closes the file.
@@ -44,6 +46,7 @@ private:
     void write_audio_until(double t_s);  // copies sound packets up to t_s (seconds of the recording)
     gpu::CudaContext& cuda_;
     gpu::Kernels& kernels_;
+    CUstream stream_ = nullptr;
     RecorderConfig cfg_;
     std::unique_ptr<Av> av_;
     int64_t frames_ = 0;

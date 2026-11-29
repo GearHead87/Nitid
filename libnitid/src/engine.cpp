@@ -68,6 +68,71 @@ struct Engine::Impl {
 
     std::string source_path;                    // the open file ("" for live input)
     std::unique_ptr<output::Recorder> recorder;
+    std::optional<RecordOptions> record_pending;  // window output: starts with the next frame shown
+    double record_start = 0, record_last = -1;   // window: recording time = shown time - start
+    Size record_size;
+    RecordResult last_record;
+
+    // Window output: one shown frame (t: the video's time in seconds, or the arrival time for live input).
+    void record_window_frame(CUdeviceptr ptr, Size size, double t, double nominal_fps)
+    {
+        if (record_pending) {
+            output::RecorderConfig c;
+            c.options = *record_pending;
+            record_pending.reset();
+            c.width = size.w;
+            c.height = size.h;
+            c.fps = nominal_fps;
+            c.constant_rate = false;
+            c.audio_file = capture ? std::string() : source_path;
+            c.audio_from_s = t;
+            c.preset = "p4";  // faster than export's p5: it runs on the render thread
+            try {
+                recorder = std::make_unique<output::Recorder>(*cuda, *kernels, c);
+            } catch (const Error& e) {
+                log::error("{}", e.what());
+                last_record = {};
+                last_record.path = c.options.path;
+                last_record.ended = e.what();
+                return;
+            }
+            record_start = t;
+            record_last = -1;
+            record_size = size;
+            last_record = {};
+            last_record.path = c.options.path;
+        }
+        if (!recorder) return;
+        if (!(size == record_size)) {
+            stop_record("the picture size changed");
+            return;
+        }
+        const double rt = t - record_start;
+        if (rt <= record_last + 1e-6) return;  // the same frame again (paused, or no new frame)
+        record_last = rt;
+        try {
+            recorder->add(ptr, size.w, rt);
+        } catch (const Error& e) {
+            log::error("{}", e.what());
+            stop_record(e.what());
+        }
+    }
+    RecordResult stop_record(std::string why)
+    {
+        record_pending.reset();
+        if (!recorder) return last_record;
+        try {
+            last_record = recorder->finish();
+        } catch (const Error& e) {
+            last_record.ended = e.what();
+        }
+        recorder.reset();
+        if (!why.empty()) {
+            last_record.ended = why;
+            log::info("recording ended: {}", why);
+        }
+        return last_record;
+    }
 
     RunningAverage output_ms;
     uint64_t output_frames = 0;
@@ -181,7 +246,7 @@ Engine::~Engine()
 {
     if (!impl_) return;
     // Order matters: stop decoding, release GPU users, then the contexts.
-    if (impl_->recorder) {
+    if (impl_->recorder || impl_->record_pending) {
         try {
             stop_recording();  // the file is finished, not left without its trailer
         } catch (const Error& e) {
@@ -311,7 +376,7 @@ SourceInfo Engine::open_screen_capture(const ScreenCaptureOptions& options)
 void Engine::close_source()
 {
     Impl& m = *impl_;
-    if (m.recorder) stop_recording();
+    if (m.recorder || m.record_pending) stop_recording();
     m.source_path.clear();
     m.capture = nullptr;
     m.ahead.reset();
@@ -338,6 +403,12 @@ Stats Engine::stats() const
     if (m.ahead) m.ahead->fill_stats(s);
     else if (m.pipe) m.pipe->fill_stats(s);
     if (m.source) s.source_fps = m.source->info().fps;
+    if (m.recorder || m.record_pending) {
+        s.recording = true;
+        s.record_s = std::max(0.0, m.record_last);
+        s.record_frames = m.recorder ? m.recorder->frames() : 0;
+        s.record_path = m.recorder ? m.last_record.path : m.record_pending->path;
+    }
     if (m.capture) {
         s.live = true;
         s.capture_status = m.capture->status();
@@ -429,6 +500,7 @@ void Engine::seek(double seconds)
     double last = info.duration_s > 0 ? std::max(0.0, info.duration_s - 1.0 / info.fps) : seconds;
     seconds = std::clamp(seconds, 0.0, last);
     m.cuda->make_current();
+    if (m.presenter && (m.recorder || m.record_pending)) m.stop_record("seeking ends a recording");
     m.seek_started = std::chrono::steady_clock::now();
     if (m.ahead) m.ahead->stop();  // the worker must not be inside the pipeline while it restarts
     m.source->seek(seconds);
@@ -520,6 +592,13 @@ bool Engine::render_frame()
     }
     m.output_ms.add(m.settings.compare ? m.presenter->present(f->ptr, f->size, f->orig, f->orig_size, m.compare_split)
                                        : m.presenter->present(f->ptr, f->size));
+    if (m.recorder || m.record_pending) {
+        // (the nominal rate is only a hint for the file's header: frames carry their own times)
+        const double nominal = m.settings.frame_gen == FrameGen::Off  ? fps
+                               : m.settings.frame_gen_multiplier > 0 ? fps * m.settings.frame_gen_multiplier
+                                                                      : m.refresh_hz;
+        m.record_window_frame(f->ptr, f->size, f->pos / fps, nominal);
+    }
     m.count_output();
     return true;
 }
@@ -551,6 +630,7 @@ bool Engine::render_live()
     if (!m.paused) m.live_latency_ms = m.live_latency_ms > 0 ? m.live_latency_ms + (lat - m.live_latency_ms) * 0.05 : lat;
     m.output_ms.add(m.settings.compare ? m.presenter->present(out->ptr, out->size, out->orig, out->orig_size, m.compare_split)
                                        : m.presenter->present(out->ptr, out->size));
+    if (m.recorder || m.record_pending) m.record_window_frame(out->ptr, out->size, out->arrival_s, m.refresh_hz);
     m.count_output();
     return true;
 }
@@ -635,7 +715,10 @@ bool Engine::render_headless(std::span<std::uint8_t> rgba)
     if (!out) return false;
     ++m.headless_n;
     m.position_s = position / m.source->info().fps;
-    if (m.recorder) m.recorder->add(out->ptr, out->size.w, 0);
+    if (m.recorder) {
+        m.cuda->sync();  // (the recorder converts on its own stream)
+        m.recorder->add(out->ptr, out->size.w, 0);
+    }
     if (!rgba.empty()) {
         size_t bytes = size_t(out->size.w) * out->size.h * 4;
         if (rgba.size() < bytes) throw Error("render_headless(): output buffer too small");
@@ -652,9 +735,12 @@ void Engine::start_recording(const RecordOptions& options)
 {
     Impl& m = *impl_;
     if (!m.source) throw Error("start_recording() needs an open source");
-    if (m.presenter) throw Error("recording window output comes later; use headless output (nitid-cli export)");
-    if (m.recorder) throw Error("already recording");
+    if (m.recorder || m.record_pending) throw Error("already recording");
     m.cuda->make_current();
+    if (m.presenter) {
+        m.record_pending = options;  // opened with the next frame shown (its size)
+        return;
+    }
     if (!m.headless_box.w) set_headless_output(0, 0);
     m.pipe->configure(m.headless_box, m.settings);
     output::RecorderConfig c;
@@ -672,14 +758,14 @@ void Engine::start_recording(const RecordOptions& options)
 RecordResult Engine::stop_recording()
 {
     Impl& m = *impl_;
-    if (!m.recorder) return {};
+    if (!m.recorder && !m.record_pending) return {};
     m.cuda->make_current();
-    RecordResult r = m.recorder->finish();
-    m.recorder.reset();
-    return r;
+    return m.stop_record("");
 }
 
-bool Engine::recording() const noexcept { return impl_->recorder != nullptr; }
+bool Engine::recording() const noexcept { return impl_->recorder != nullptr || impl_->record_pending.has_value(); }
+
+RecordResult Engine::last_recording() const { return impl_->last_record; }
 
 std::string_view to_string(VideoCodec c) noexcept
 {
