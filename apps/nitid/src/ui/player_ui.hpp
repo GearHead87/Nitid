@@ -8,6 +8,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace nitid_app {
 
@@ -43,11 +44,18 @@ private:
     void stats_panel(const nitid::SourceInfo& src, const nitid::Stats& st, const nitid::Settings& s);
     void help_panel();
     void compare_overlay(nitid::Engine& e, const nitid::Stats& st);
+    void presets_section(nitid::Settings& s);
 
     UiState state_;
     double last_activity_s_ = 0;
     bool controls_shown_ = true;
     double last_seek_s_ = -1;  // throttles seeking while the seek bar is dragged
+    // Presets section
+    std::vector<std::string> presets_;
+    bool presets_loaded_ = false;
+    int preset_sel_ = -1;
+    char preset_name_[65] = {};
+    std::string preset_msg_;
 };
 
 } // namespace nitid_app

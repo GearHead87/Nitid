@@ -468,4 +468,138 @@ bool parse_enhance(std::string_view name, Settings& s) noexcept
     return true;
 }
 
+// --- settings as text ------------------------------------------------------------------------------------------
+
+namespace {
+
+template <class E> struct Names {
+    E value;
+    std::string_view name;
+};
+constexpr Names<Upscaler> kUpscalers[] = {{Upscaler::Off, "off"}, {Upscaler::VfxSuperRes, "vsr"}, {Upscaler::Fsr1, "fsr"},
+                                          {Upscaler::Nis, "nis"}, {Upscaler::Dlss, "dlss"}};
+constexpr Names<SuperResQuality> kQualities[] = {{SuperResQuality::Bicubic, "bicubic"}, {SuperResQuality::Low, "low"},
+                                                 {SuperResQuality::Medium, "medium"}, {SuperResQuality::High, "high"},
+                                                 {SuperResQuality::Ultra, "ultra"}};
+constexpr Names<DlssPreset> kPresets[] = {{DlssPreset::Auto, "auto"}, {DlssPreset::J, "j"}, {DlssPreset::K, "k"},
+                                          {DlssPreset::L, "l"}, {DlssPreset::M, "m"}};
+constexpr Names<Cleanup> kCleanups[] = {{Cleanup::Off, "off"}, {Cleanup::Denoise, "denoise"}, {Cleanup::Deblur, "deblur"}};
+constexpr Names<FrameGen> kFrameGens[] = {{FrameGen::Off, "off"}, {FrameGen::VfxFrameGen, "vfx"}, {FrameGen::DlssFrameGen, "dlss"}};
+constexpr Names<FrameGenQuality> kFgQualities[] = {{FrameGenQuality::Low, "low"}, {FrameGenQuality::Medium, "medium"},
+                                                   {FrameGenQuality::High, "high"}};
+constexpr Names<DlssFrameGenMode> kDlssFg[] = {{DlssFrameGenMode::Full, "full"}, {DlssFrameGenMode::Lite, "lite"}};
+constexpr Names<LiveMode> kLiveModes[] = {{LiveMode::LowLatency, "low-latency"}, {LiveMode::Smooth, "smooth"}};
+constexpr Names<Enhance> kEnhances[] = {{Enhance::Off, "off"}, {Enhance::Dlss5, "dlss5"}};
+constexpr Names<Dlss5Placement> kPlacements[] = {{Dlss5Placement::Auto, "auto"}, {Dlss5Placement::BeforeUpscale, "before"},
+                                                 {Dlss5Placement::AfterUpscale, "after"}};
+
+template <class E, size_t N> std::string_view name_of(const Names<E> (&t)[N], E v)
+{
+    for (const auto& n : t)
+        if (n.value == v) return n.name;
+    return "?";
+}
+template <class E, size_t N> bool value_of(const Names<E> (&t)[N], std::string_view name, E& out)
+{
+    for (const auto& n : t)
+        if (n.name == name) return out = n.value, true;
+    return false;
+}
+
+std::string_view trim(std::string_view s)
+{
+    while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.remove_prefix(1);
+    while (!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\r')) s.remove_suffix(1);
+    return s;
+}
+
+} // namespace
+
+std::string settings_to_text(const Settings& s)
+{
+    std::string t;
+    auto line = [&](std::string_view k, std::string_view v) { t += std::string(k) + " = " + std::string(v) + "\n"; };
+    line("upscaler", name_of(kUpscalers, s.upscaler));
+    line("vsr-quality", name_of(kQualities, s.super_res_quality));
+    line("dlss-preset", name_of(kPresets, s.dlss_preset));
+    line("sharpness", number(s.sharpness));
+    line("cleanup", name_of(kCleanups, s.cleanup));
+    line("cleanup-strength", name_of(kQualities, s.cleanup_strength));
+    line("frame-gen", name_of(kFrameGens, s.frame_gen));
+    line("fg-quality", name_of(kFgQualities, s.frame_gen_quality));
+    line("dlss-fg", name_of(kDlssFg, s.dlss_frame_gen_mode));
+    line("multiplier", std::to_string(s.frame_gen_multiplier));
+    line("scene-cuts", s.scene_cut_detection ? "on" : "off");
+    line("live-mode", name_of(kLiveModes, s.live_mode));
+    line("enhance", name_of(kEnhances, s.enhance));
+    line("enhance-at", name_of(kPlacements, s.dlss5_placement));
+    for (int i = 0; i < std::clamp(s.dlss5_layer_count, 1, kMaxDlss5Layers); ++i)
+        line("layer", dlss5_layer_spec(s.dlss5_layers[size_t(i)]));
+    line("adjust", adjust_spec(s.adjust));
+    if (!s.adjust.lut.empty()) line("lut", s.adjust.lut);
+    return t;
+}
+
+bool settings_from_text(std::string_view text, Settings& out, std::string* error)
+{
+    Settings s = out;
+    std::vector<Dlss5Layer> layers;
+    int line_no = 0;
+    auto bad = [&](std::string_view why) {
+        if (error) *error = "line " + std::to_string(line_no) + ": " + std::string(why);
+        return false;
+    };
+    while (!text.empty()) {
+        const size_t nl = text.find('\n');
+        std::string_view line = text.substr(0, nl);
+        text = nl == std::string_view::npos ? std::string_view() : text.substr(nl + 1);
+        ++line_no;
+        line = trim(line);
+        if (line.empty() || line.front() == '#') continue;  // (only whole-line comments: file names may hold '#')
+        const size_t eq = line.find('=');
+        if (eq == std::string_view::npos) return bad("expected key = value");
+        const std::string_view k = trim(line.substr(0, eq)), v = trim(line.substr(eq + 1));
+        const std::string why = "bad value for " + std::string(k) + ": " + std::string(v);
+        auto num = [&](float lo, float hi, float& f) {
+            const auto [p, ec] = std::from_chars(v.data(), v.data() + v.size(), f);
+            return ec == std::errc() && p == v.data() + v.size() && std::isfinite(f) && f >= lo && f <= hi;
+        };
+        bool ok = true;
+        if (k == "upscaler") ok = value_of(kUpscalers, v, s.upscaler);
+        else if (k == "vsr-quality") ok = value_of(kQualities, v, s.super_res_quality);
+        else if (k == "dlss-preset") ok = value_of(kPresets, v, s.dlss_preset);
+        else if (k == "sharpness") ok = num(0, 1, s.sharpness);
+        else if (k == "cleanup") ok = value_of(kCleanups, v, s.cleanup);
+        else if (k == "cleanup-strength") ok = value_of(kQualities, v, s.cleanup_strength);
+        else if (k == "frame-gen") ok = value_of(kFrameGens, v, s.frame_gen);
+        else if (k == "fg-quality") ok = value_of(kFgQualities, v, s.frame_gen_quality);
+        else if (k == "dlss-fg") ok = value_of(kDlssFg, v, s.dlss_frame_gen_mode);
+        else if (k == "multiplier") {
+            float m = 0;
+            ok = num(0, 8, m) && m == std::floor(m);
+            if (ok) s.frame_gen_multiplier = int(m);
+        } else if (k == "scene-cuts") {
+            ok = v == "on" || v == "off";
+            s.scene_cut_detection = v == "on";
+        } else if (k == "live-mode") ok = value_of(kLiveModes, v, s.live_mode);
+        else if (k == "enhance") ok = value_of(kEnhances, v, s.enhance);
+        else if (k == "enhance-at") ok = value_of(kPlacements, v, s.dlss5_placement);
+        else if (k == "layer") {
+            Dlss5Layer l;
+            ok = layers.size() < size_t(kMaxDlss5Layers) && parse_dlss5_layer(v, l);
+            if (ok) layers.push_back(l);
+        } else if (k == "adjust") ok = parse_adjust(v, s.adjust);
+        else if (k == "lut") s.adjust.lut = std::string(v);
+        else return bad("unknown key " + std::string(k));
+        if (!ok) return bad(why);
+    }
+    if (!layers.empty()) {
+        s.dlss5_layers = {};
+        std::copy(layers.begin(), layers.end(), s.dlss5_layers.begin());
+        s.dlss5_layer_count = int(layers.size());
+    }
+    out = s;
+    return true;
+}
+
 } // namespace nitid

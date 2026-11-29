@@ -12,5 +12,6 @@ using Runner = std::function<int()>;
 
 Runner add_info_command(CLI::App& app);
 Runner add_bench_command(CLI::App& app);
+Runner add_presets_command(CLI::App& app);
 
 } // namespace nitid_cli

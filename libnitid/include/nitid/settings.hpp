@@ -197,6 +197,27 @@ NITID_EXPORT bool parse_adjust(std::string_view spec, Adjust& a) noexcept;
 // Short description: "off", "FXAA, sharpen 30%, colour", "LUT film.cube 80%".
 NITID_EXPORT std::string adjust_name(const Adjust& a);
 
+// --- Settings as text and presets (0.8) ----------------------------------------------------------------------------
+// One "key = value" per line, lines starting with '#' are comments; the format of preset files. Every setting except `compare` (a
+// view). Keys: upscaler (off/vsr/fsr/nis/dlss), vsr-quality, dlss-preset (auto/j/k/l/m), sharpness, cleanup
+// (off/denoise/deblur), cleanup-strength, frame-gen (off/vfx/dlss), fg-quality, dlss-fg (full/lite), multiplier,
+// scene-cuts (on/off), live-mode (low-latency/smooth), enhance (off/dlss5), enhance-at (auto/before/after), layer
+// (one line per DLSS 5 layer, as dlss5_layer_spec), adjust (as adjust_spec), lut (a file).
+NITID_EXPORT std::string settings_to_text(const Settings& s);
+// Reads such text over `s`: keys that aren't there keep their value; "layer" lines, if any, replace the layer list.
+// Returns false on an unknown key or a bad value (*error: which line), leaving `s` unchanged.
+NITID_EXPORT bool settings_from_text(std::string_view text, Settings& s, std::string* error = nullptr);
+
+// Presets: named settings in $XDG_CONFIG_HOME/nitid/presets/<name>.preset (~/.config/...). A name is 1..64
+// characters without '/' and not starting with '.'.
+NITID_EXPORT std::string preset_dir();
+NITID_EXPORT std::vector<std::string> list_presets();  // sorted
+NITID_EXPORT bool valid_preset_name(std::string_view name) noexcept;
+NITID_EXPORT bool save_preset(const std::string& name, const Settings& s, std::string* error = nullptr);
+// Loads a preset over the defaults (so settings it doesn't mention are the defaults).
+NITID_EXPORT bool load_preset(const std::string& name, Settings& s, std::string* error = nullptr);
+NITID_EXPORT bool delete_preset(const std::string& name, std::string* error = nullptr);
+
 // Parse the names apps use on the command line and in presets.
 //   upscaling:        "off", "fsr", "nis", "dlss" (or "dlss-j", "dlss-k", "dlss-l", "dlss-m" for a preset),
 //                     or VSR quality "bicubic", "low", "medium", "high", "ultra"

@@ -20,9 +20,10 @@ add_executable(nitid-cli
   src/main.cpp                 # subcommand dispatch
   src/commands/info.cpp        # nitid-cli info
   src/commands/bench.cpp       # nitid-cli bench
+  src/commands/presets.cpp     # nitid-cli presets
   src/util/video_writer.cpp    # RGBA -> video file (ffmpeg pipe)
 )
-target_include_directories(nitid-cli PRIVATE src)
+target_include_directories(nitid-cli PRIVATE src ${CMAKE_CURRENT_SOURCE_DIR}/../common)  # common: options shared with nitid
 target_compile_options(nitid-cli PRIVATE -Wall -Wextra)
 
 set_target_properties(nitid-cli PROPERTIES

@@ -161,6 +161,7 @@ UiActions PlayerUi::draw(nitid::Engine& e, nitid::Settings& s, const nitid::Sour
     }
     if (src && s.compare) compare_overlay(e, st);
     if (state_.show_settings) settings_panel(e, s, st, a);
+    else presets_loaded_ = false;  // read the preset folder again next time the panel opens
     if (state_.show_stats && src) stats_panel(*src, st, s);
     if (state_.show_help) help_panel();
     return a;
@@ -265,6 +266,80 @@ void PlayerUi::control_bar(nitid::Engine& e, const nitid::SourceInfo& src, bool 
     ImGui::End();
 }
 
+void PlayerUi::presets_section(nitid::Settings& s)
+{
+    using namespace nitid;
+    ImGui::SeparatorText("Presets");
+    if (!presets_loaded_) {
+        presets_ = list_presets();
+        presets_loaded_ = true;
+        if (preset_sel_ >= int(presets_.size())) preset_sel_ = -1;
+    }
+    const char* preview = preset_sel_ >= 0 ? presets_[size_t(preset_sel_)].c_str() : (presets_.empty() ? "(none saved)" : "(choose)");
+    if (ImGui::BeginCombo("Preset", preview)) {
+        for (int i = 0; i < int(presets_.size()); ++i)
+            if (ImGui::Selectable(presets_[size_t(i)].c_str(), i == preset_sel_)) {
+                preset_sel_ = i;
+                std::snprintf(preset_name_, sizeof preset_name_, "%s", presets_[size_t(i)].c_str());
+            }
+        ImGui::EndCombo();
+    }
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Saved in %s", preset_dir().c_str());
+    const bool chosen = preset_sel_ >= 0;
+    if (!chosen) ImGui::BeginDisabled();
+    if (ImGui::Button("Load")) {
+        Settings t;
+        std::string err;
+        if (load_preset(presets_[size_t(preset_sel_)], t, &err)) {
+            t.compare = s.compare;  // a view, not part of presets
+            s = t;
+            preset_msg_ = "loaded \"" + presets_[size_t(preset_sel_)] + "\"";
+        } else {
+            preset_msg_ = err;
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Delete")) {
+        std::string err;
+        preset_msg_ = delete_preset(presets_[size_t(preset_sel_)], &err) ? "deleted \"" + presets_[size_t(preset_sel_)] + "\"" : err;
+        preset_sel_ = -1;
+        presets_loaded_ = false;
+    }
+    if (!chosen) ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Defaults")) {
+        const bool compare = s.compare;
+        s = Settings{};
+        s.compare = compare;
+        preset_msg_ = "default settings";
+    }
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Back to Nitid's default settings");
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
+    const bool enter = ImGui::InputTextWithHint("##presetname", "name", preset_name_, sizeof preset_name_,
+                                                ImGuiInputTextFlags_EnterReturnsTrue);
+    ImGui::SameLine();
+    const std::string name = preset_name_;
+    const bool exists = std::find(presets_.begin(), presets_.end(), name) != presets_.end();
+    const bool ok_name = valid_preset_name(name);
+    if (!ok_name) ImGui::BeginDisabled();
+    if ((ImGui::Button(exists ? "Overwrite" : "Save current") || (enter && ok_name))) {
+        std::string err;
+        if (save_preset(name, s, &err)) {
+            preset_msg_ = "saved \"" + name + "\"";
+            presets_loaded_ = false;
+            presets_ = list_presets();
+            presets_loaded_ = true;
+            preset_sel_ = int(std::find(presets_.begin(), presets_.end(), name) - presets_.begin());
+        } else {
+            preset_msg_ = err;
+        }
+    }
+    if (!ok_name) ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("Saves every setting below (not the compare view). Start with it: nitid --preset NAME");
+    if (!preset_msg_.empty()) dim_text(preset_msg_);
+}
+
 void PlayerUi::settings_panel(nitid::Engine& e, nitid::Settings& s, const nitid::Stats& st, UiActions& a)
 {
     using namespace nitid;
@@ -277,6 +352,8 @@ void PlayerUi::settings_panel(nitid::Engine& e, nitid::Settings& s, const nitid:
         return;
     }
     const Settings before = s;
+
+    presets_section(s);
 
     ImGui::SeparatorText("Upscaling");
     static const std::pair<Upscaler, const char*> ups[] = {{Upscaler::VfxSuperRes, "VSR (NVIDIA AI)"},

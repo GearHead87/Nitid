@@ -308,6 +308,50 @@ void test_cube_lut()
     CHECK(lut.size == 2);  // unchanged by the failures
 }
 
+void test_settings_text()
+{
+    // Every setting survives settings_to_text -> settings_from_text (except compare, a view).
+    Settings s;
+    s.upscaler = Upscaler::Dlss;
+    s.super_res_quality = SuperResQuality::Ultra;
+    s.dlss_preset = DlssPreset::K;
+    s.sharpness = 0.25f;
+    s.cleanup = Cleanup::Deblur;
+    s.cleanup_strength = SuperResQuality::High;
+    s.frame_gen = FrameGen::DlssFrameGen;
+    s.frame_gen_quality = FrameGenQuality::High;
+    s.dlss_frame_gen_mode = DlssFrameGenMode::Lite;
+    s.frame_gen_multiplier = 4;
+    s.scene_cut_detection = false;
+    s.live_mode = LiveMode::Smooth;
+    s.enhance = Enhance::Dlss5;
+    s.dlss5_placement = Dlss5Placement::BeforeUpscale;
+    CHECK(set_dlss5_layers({"style=natural,tone=0.5", "off,strength=0.3,skin=1.5"}, s));
+    s.adjust.anti_alias = AntiAlias::Fxaa;
+    s.adjust.contrast = 1.25f;
+    s.adjust.lut = "/home/x/My LUTs/film #2.cube";
+    const std::string text = settings_to_text(s);
+    Settings back;
+    std::string err;
+    CHECK(settings_from_text(text, back, &err));
+    CHECK(back == s);
+    CHECK(text.find("layer = style=natural,tone=0.5") != std::string::npos);
+    CHECK(back.adjust.lut == "/home/x/My LUTs/film #2.cube");  // spaces and '#' in file names survive
+    // Missing keys keep their value; layer lines replace the list; bad lines leave everything unchanged.
+    Settings t;
+    CHECK(settings_from_text("# just a comment\n\n  upscaler = fsr  \n", t) && t.upscaler == Upscaler::Fsr1 &&
+          t.frame_gen == FrameGen::VfxFrameGen);
+    CHECK(settings_from_text("layer = default\n", t) && t.dlss5_layer_count == 1);
+    const Settings before = t;
+    CHECK(!settings_from_text("upscaler = fsr\nglow = 1\n", t, &err) && err.find("line 2") != std::string::npos && t == before);
+    CHECK(!settings_from_text("multiplier = 2.5\n", t) && !settings_from_text("sharpness = 2\n", t) &&
+          !settings_from_text("upscaler\n", t) && !settings_from_text("layer = a\nlayer = a\n", t) && t == before);
+    CHECK(!settings_from_text("layer = default\nlayer = default\nlayer = default\nlayer = default\nlayer = default\n", t));
+    // Preset names
+    CHECK(valid_preset_name("Film look 2") && !valid_preset_name("") && !valid_preset_name("a/b") && !valid_preset_name(".hidden") &&
+          !valid_preset_name(std::string(65, 'x')) && !valid_preset_name(" x"));
+}
+
 void test_stride()
 {
     const double p = 1.0 / 165;  // 6.06 ms
@@ -357,6 +401,7 @@ int main()
     test_av_sync();
     test_stride();
     test_cube_lut();
+    test_settings_text();
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

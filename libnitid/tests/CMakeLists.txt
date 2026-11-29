@@ -4,6 +4,7 @@ add_executable(nitid-unit-tests
   test_main.cpp
   ${PROJECT_SOURCE_DIR}/src/input/scene_cut.cpp
   ${PROJECT_SOURCE_DIR}/src/settings.cpp
+  ${PROJECT_SOURCE_DIR}/src/presets.cpp
   ${PROJECT_SOURCE_DIR}/src/core/cube_lut.cpp
 )
 target_include_directories(nitid-unit-tests PRIVATE ${PROJECT_SOURCE_DIR}/src ${PROJECT_SOURCE_DIR}/include

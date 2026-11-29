@@ -1,6 +1,7 @@
 // nitid-cli bench <file>: run the whole pipeline without a window, as fast as possible, and report
 // per-stage times. Optionally saves the output video (for quality checks against a reference).
 #include "commands/commands.hpp"
+#include "settings_options.hpp"
 #include "util/video_writer.hpp"
 
 #include <nitid/nitid.hpp>
@@ -19,52 +20,28 @@ namespace nitid_cli {
 namespace {
 
 struct BenchOptions {
+    nitid_apps::SettingsOptions settings;
     std::string file;
-    std::string upscale = "high";
-    std::string frame_gen = "off";
-    int multiplier = 2;
     std::string size;      // WxH output box; empty = source size x scale
     double scale = 1.0;
     int source_step = 1;
     long frames = 0;       // stop after this many output frames (0 = whole file)
     std::string output;
     bool lossless = false;
-    bool scene_cuts = true;
     bool hw_decode = true;
     bool verbose = false;
-    float sharpness = 0.5f;
     double start = 0;
-    std::string cleanup = "off";
-    std::string enhance = "off";
-    float enhance_intensity = 1.0f;
-    std::vector<std::string> enhance_layers;
-    std::string adjust = "default";
-    std::string lut;
     std::string proton;
-    std::string enhance_at = "auto";
 };
 
 int run(const BenchOptions& o)
 {
     if (o.verbose) setenv("NITID_LOG", "debug", 1);
     nitid::Settings s;
-    nitid::parse_upscaling(o.upscale, s);
-    nitid::parse_frame_gen(o.frame_gen, s);
-    s.frame_gen_multiplier = o.multiplier;
-    s.scene_cut_detection = o.scene_cuts;
-    s.sharpness = o.sharpness;
-    nitid::parse_cleanup(o.cleanup, s);
-    nitid::parse_enhance(o.enhance, s);
-    s.dlss5_layers[0].intensity = o.enhance_intensity;
-    if (std::string err; !o.enhance_layers.empty() && !nitid::set_dlss5_layers(o.enhance_layers, s, &err)) {
+    if (std::string err = o.settings.build(s); !err.empty()) {
         std::println(stderr, "nitid-cli bench: {}", err);
         return 2;
     }
-    s.adjust.lut = o.lut;
-    nitid::parse_adjust(o.adjust, s.adjust);
-    s.dlss5_placement = o.enhance_at == "before" ? nitid::Dlss5Placement::BeforeUpscale
-                        : o.enhance_at == "after" ? nitid::Dlss5Placement::AfterUpscale
-                                                  : nitid::Dlss5Placement::Auto;
 
     nitid::EngineOptions eo;
     eo.proton = o.proton;
@@ -138,7 +115,8 @@ int run(const BenchOptions& o)
                                                            : "not running (" + st.enhance_note + ")");
     std::println("| Frame generation | {} |",
                  st.frame_gen_active ? std::format("{} x{}", nitid::frame_gen_name(s),
-                                                   st.frame_gen_max_multiplier > 0 ? std::clamp(o.multiplier, 2, st.frame_gen_max_multiplier) : o.multiplier)
+                                                   st.frame_gen_max_multiplier > 0 ? std::clamp(std::max(s.frame_gen_multiplier, 2), 2, st.frame_gen_max_multiplier)
+                                                                                   : std::max(s.frame_gen_multiplier, 2))
                                      : std::format("off ({})", st.frame_gen_note));
     std::println("| Output frames | {} ({} generated, {} real) |", n, st.generated_frames, st.source_frames);
     std::println("| Scene cuts detected | {} |", st.scene_cuts);
@@ -177,36 +155,12 @@ Runner add_bench_command(CLI::App& app)
     auto o = std::make_shared<BenchOptions>();
     auto* cmd = app.add_subcommand("bench", "Run the pipeline on a file without a window; report speed, optionally save the result");
     cmd->add_option("file", o->file, "Video file")->required()->check(CLI::ExistingFile);
-    cmd->add_option("--upscale", o->upscale,
-                    "Upscaling: VSR (AI) quality bicubic, low, medium, high, ultra; dlss (or dlss-j/k/l/m: DLSS preset); fsr; nis; off")
-        ->check(CLI::IsMember({"off", "bicubic", "low", "medium", "high", "ultra", "dlss", "dlss-j", "dlss-k", "dlss-l", "dlss-m", "fsr", "nis"}))
-        ->capture_default_str();
-    cmd->add_option("--frame-gen", o->frame_gen,
-                    "Frame generation: VFX quality low, medium, high; dlss or dlss-lite (DLSS frame generation); off")
-        ->check(CLI::IsMember({"off", "low", "medium", "high", "dlss", "dlss-lite"}))
-        ->capture_default_str();
-    cmd->add_option("--cleanup", o->cleanup, "Same-size VFX clean-up when not upscaling: off, denoise[-low|-medium|-high|-ultra], deblur[-...]")
-        ->check([](const std::string& v) { nitid::Settings t; return nitid::parse_cleanup(v, t) ? std::string() : "unknown clean-up " + v; })
-        ->capture_default_str();
-    cmd->add_option("--enhance", o->enhance, "DLSS 5 (neural rendering, under Proton): off, dlss5, dlss5-natural, dlss5-cinematic")
-        ->check(CLI::IsMember({"off", "dlss5", "dlss5-default", "dlss5-natural", "dlss5-cinematic"}))
-        ->capture_default_str();
-    cmd->add_option("--enhance-intensity", o->enhance_intensity, "DLSS 5 strength (first layer), 0 to 1")->check(CLI::Range(0.0f, 1.0f));
-    cmd->add_option("--adjust", o->adjust,
-                    "Picture adjustments, comma-separated key=value: aa=fxaa, sharpen (0-1), brightness (-0.5-0.5), contrast, "
-                   "saturation (0-2), gamma (0.2-5), temperature (-1 cool - 1 warm), lut-strength (0-1); e.g. aa=fxaa,sharpen=0.3,contrast=1.1")
-        ->check([](const std::string& v) { nitid::Adjust a; return nitid::parse_adjust(v, a) ? std::string() : "can't read --adjust " + v; });
-    cmd->add_option("--lut", o->lut, "Picture: a .cube 3D LUT file")->check(CLI::ExistingFile);
-    cmd->add_option("--enhance-layer", o->enhance_layers,
-                    "DLSS 5 layer (repeat for up to 4, each runs on the previous one's result): comma-separated key=value, keys "
-                   "style (default/natural/cinematic), intensity, tone, structure (0-1), skin (0-2, auto = as structure), strength, light, colour (0-2), "
-                   "e.g. style=natural,intensity=0.8 --enhance-layer style=cinematic,strength=0.5. Turns DLSS 5 on")
-        ->allow_extra_args(false);
-    cmd->add_option("--enhance-at", o->enhance_at, "DLSS 5 when upscaling: auto, before, after")
-        ->check(CLI::IsMember({"auto", "before", "after"}));
+    // Headless defaults: VSR high, no frame generation (2x when turned on).
+    nitid::Settings base;
+    base.frame_gen = nitid::FrameGen::Off;
+    base.frame_gen_multiplier = 2;
+    o->settings.add(*cmd, base);
     cmd->add_option("--proton", o->proton, "DLSS 5: Proton from Steam (e.g. GE-Proton11-12) or its folder");
-    cmd->add_option("--sharpness", o->sharpness, "FSR / NIS sharpening, 0 to 1")->check(CLI::Range(0.0f, 1.0f))->capture_default_str();
-    cmd->add_option("--multiplier", o->multiplier, "Frame gen multiplier (2-8)")->check(CLI::Range(2, 8))->capture_default_str();
     cmd->add_option("--size", o->size, "Output box WxH (upscaling fits the video into it)");
     cmd->add_option("--scale", o->scale, "Output box = source size x this (when --size is not given)")->capture_default_str();
     cmd->add_option("--source-step", o->source_step, "Use only every Nth frame of the file")->check(CLI::Range(1, 16));
@@ -214,7 +168,6 @@ Runner add_bench_command(CLI::App& app)
     cmd->add_option("--frames", o->frames, "Stop after this many output frames");
     cmd->add_option("--output,-o", o->output, "Save the output video (H.264 CRF 12, or FFV1 with --lossless)");
     cmd->add_flag("--lossless", o->lossless, "Save with FFV1 (exact, large)");
-    cmd->add_flag("!--no-scene-cuts", o->scene_cuts, "Turn off scene-cut detection");
     cmd->add_flag("!--sw-decode", o->hw_decode, "Decode in software instead of NVDEC");
     cmd->add_flag("--verbose,-v", o->verbose, "Debug log (shows each detected scene cut)");
     return [cmd, o]() -> int { return *cmd ? run(*o) : -1; };

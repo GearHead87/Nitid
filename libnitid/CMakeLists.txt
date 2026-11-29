@@ -121,6 +121,7 @@ endif()
 add_library(libnitid
   src/version.cpp
   src/settings.cpp
+  src/presets.cpp              # named settings in ~/.config/nitid/presets
   src/engine.cpp
   # core: logging, errors, small utilities
   src/core/log.cpp

@@ -48,7 +48,7 @@ add_executable(nitid-gui
   src/ui/overlay.cpp      # Dear ImGui setup, drawn through the engine's overlay hook
   src/ui/player_ui.cpp    # control bar, settings / stats / help panels
 )
-target_include_directories(nitid-gui PRIVATE src)
+target_include_directories(nitid-gui PRIVATE src ${CMAKE_CURRENT_SOURCE_DIR}/../common)  # common: options shared with nitid-cli
 target_compile_options(nitid-gui PRIVATE -Wall -Wextra)
 
 set_target_properties(nitid-gui PROPERTIES
