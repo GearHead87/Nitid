@@ -51,7 +51,7 @@ for f in "${elves[@]}"; do
 done
 
 newest() { objdump -T "${elves[@]}" 2>/dev/null | grep -oE "$1_[0-9.]+" | sort -uV | tail -1; }
-echo "host libraries used: $(cd "$stage" && for f in "${elves[@]}"; do readelf -d "$f" | sed -nE 's/.*\(NEEDED\).*\[(.*)\]/\1/p'; done | sort -u | while read -r l; do [ -e "$stage/lib/$l" ] || printf '%s ' "$l"; done)"
+echo "host libraries used: $(for f in "${elves[@]}"; do readelf -d "$f" | sed -nE 's/.*\(NEEDED\).*\[(.*)\]/\1/p'; done | sort -u | while read -r l; do [ -e "$stage/lib/$l" ] || printf '%s ' "$l"; done)"
 echo "newest symbol versions: $(newest GLIBC) $(newest GLIBCXX) $(newest CXXABI)"
 echo "bundled: $(cd "$stage/lib" && ls -p | grep -v / | tr '\n' ' ')"
 [ -d "$stage/lib/qt6" ] && echo "Qt plugins: $(cd "$stage/lib/qt6/plugins" && find . -name '*.so' | sed 's|^\./||' | sort | tr '\n' ' ')"

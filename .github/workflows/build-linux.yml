@@ -73,14 +73,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # (+ what nitid-qt needs from a desktop: xkbcommon, fontconfig, freetype, the Wayland client libraries)
           - image: ubuntu:24.04
-            setup: apt-get update && apt-get install -y --no-install-recommends libvulkan1 zlib1g file binutils
+            setup: apt-get update && apt-get install -y --no-install-recommends libvulkan1 zlib1g file binutils libxkbcommon0 libfontconfig1 libfreetype6 libwayland-client0 libwayland-cursor0
           - image: debian:trixie
-            setup: apt-get update && apt-get install -y --no-install-recommends libvulkan1 zlib1g file binutils
+            setup: apt-get update && apt-get install -y --no-install-recommends libvulkan1 zlib1g file binutils libxkbcommon0 libfontconfig1 libfreetype6 libwayland-client0 libwayland-cursor0
           - image: fedora:latest
-            setup: dnf install -y vulkan-loader zlib-ng-compat file binutils findutils
+            setup: dnf install -y vulkan-loader zlib-ng-compat file binutils findutils libxkbcommon fontconfig freetype libwayland-client libwayland-cursor
           - image: archlinux:latest
-            setup: pacman -Syu --noconfirm vulkan-icd-loader zlib file binutils
+            setup: pacman -Syu --noconfirm vulkan-icd-loader zlib file binutils libxkbcommon fontconfig freetype2 wayland
     steps:
       - name: Install the host libraries Nitid uses
         run: ${{ matrix.setup }}
