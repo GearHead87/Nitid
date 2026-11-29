@@ -20,7 +20,9 @@ shader logic, and runs on NVIDIA's Linux SDKs.
 | Nitid 0.6 (DLSS 5) | ✅ Done (2026-11-29): DLSS Neural Rendering as an "Enhance" stage (styles, intensity, placement before / after upscaling), running NVIDIA's Windows DLL in a MinGW-built helper under the user's Steam Proton (Vulkan all the way, frames through a `/dev/shm` file without CPU copies). 4.8 ms per 1080p frame; works with every upscaler, both frame generators and screen capture. The DLL is user-supplied (`nitid-setup-dlss5`). Spikes S11, S12; tests: [tests/v0.6/README.md](tests/v0.6/README.md). |
 | Nitid 0.7 (DLSS 5 layers) | ✅ Done (2026-11-29): up to 4 DLSS 5 layers (Veyra-style stacking) in one helper round trip, each with model controls (style, intensity, local tone, local structure, skin) and mix controls (strength, brightness / colour change; a compute shader in the helper). One layer = 0.6.0 bit for bit; +4.3 ms and ~400 MB per extra layer at 1080p. Screen capture asks which screen or window every time (W / "Change..." to switch). Tests: [tests/v0.7/README.md](tests/v0.7/README.md). |
 | Nitid 0.8 (Phase 5) | ✅ Done (2026-11-29): picture adjustments (FXAA, RCAS sharpening, colour, 3D LUT), presets (`--preset`, panel, `nitid-cli presets`), configurable keys (keys.conf), `nitid-cli export` (NVENC HEVC / H.264 / AV1, sound copied sample-exact, 20x real time at 1080p), recording in the player (F9, sound in sync, pause-aware), virtual camera (v4l2loopback, 60 fps, also from screen capture). Spike M5 done. Postponed by the user: gamepad, Arch package, Phase 6. Tests: [tests/v0.8/README.md](tests/v0.8/README.md). |
-| Next | Not planned yet. Everything left out of the earlier phases is listed under [To do later](#to-do-later). |
+| Nitid 0.9 (Phase 7, part 1) | 🚧 In progress: shared app core (`apps/core`) used by `nitid`, and spike Q1 (Qt Quick on Vulkan with the engine's frames). |
+| Nitid 0.10 (Phase 7, part 2) | Planned: `nitid-qt`, a Qt Quick interface with the same features as `nitid`. |
+| Later | Everything left out of the earlier phases is listed under [To do later](#to-do-later). |
 
 ## To do later
 
@@ -34,7 +36,6 @@ Things left out of the phases so far, so nothing is lost. None is being worked o
 | Arch package | Phase 5 (0.8) | `packaging/arch/PKGBUILD` (AUR); NVIDIA's runtimes downloaded at install like `nitid-setup-vfx`. Could also ship a `modprobe.d` / `modules-load.d` file so v4l2loopback loads at boot. |
 | Moonlight and PS5 / Xbox Remote Play inputs | Phase 6 | moonlight-common-c, chiaki-ng: stream frames straight into the pipeline. |
 | Live subtitle translation | Phase 6 | whisper.cpp. |
-| Qt/QML interface | Phase 6 | Alternative to the ImGui on-screen controls. |
 | Separate packages (`libnitid`, `nitid`, `nitid-cli`) | Phase 6 | Only if needed; today they ship together. |
 
 **Left out while building (smaller gaps)**
@@ -238,8 +239,21 @@ multi-frame generation, and even frame timing for 2x–6x.
 **Phase 5: Output and polish (0.8).** NVENC recording and export (both apps), virtual camera (nitid-cli),
 LUT, sharpening, anti-aliasing, presets, hotkeys. Gamepad and the Arch package are postponed.
 
-**Phase 6: Optional extras.** Moonlight and PS5 Remote Play inputs, subtitle translation, a Qt/QML
-interface, and splitting into separate packages if needed.
+**Phase 6: Optional extras.** Moonlight and PS5 Remote Play inputs, subtitle translation, and splitting into
+separate packages if needed. (The Qt/QML interface moved to Phase 7.)
+
+**Phase 7: A Qt interface (`nitid-qt`, 0.9 and 0.10).** A second desktop app with a Qt Quick (QML) interface,
+next to `nitid`, which keeps its Dear ImGui overlay (the light player and the test harness). Both apps get every
+feature: new features go into the engine and a shared app core; each app only adds its own controls. A feature
+counts as done when it is in both apps.
+- **0.9: shared app core + Qt spike.** Move the player logic that is not drawing (opening sources, actions and
+  keys, presets, recording / camera toggles, notices, settings options) from `apps/nitid` into a shared library
+  (`apps/core`); `nitid` behaves exactly as before (its window tests prove it). Spike Q1: Qt Quick on Vulkan
+  sharing Nitid's GPU device, showing the engine's frames, with pacing measured against `nitid` (missed
+  refreshes at 165 Hz with frame generation, capture → screen delay). The engine gains an output where Qt owns
+  the swapchain.
+- **0.10: `nitid-qt`.** `apps/nitid-qt`: QML interface + a thin C++ bridge to the app core, the same features as
+  `nitid`, its own tests, and Qt (6.8+) bundled in the Linux tarball (Ubuntu 24.04 has only Qt 6.4).
 
 **Rough time:** Phases 0–3 give a useful app in about 4–6 weeks. Phase 4 adds another 2–4 weeks,
 because frame timing and artifact fixes take time. These are estimates.
