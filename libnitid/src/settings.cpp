@@ -107,6 +107,16 @@ std::string_view to_string(Dlss5Style st) noexcept
     return "?";
 }
 
+std::string_view to_string(Dlss5Placement p) noexcept
+{
+    switch (p) {
+        case Dlss5Placement::Auto: return "auto";
+        case Dlss5Placement::BeforeUpscale: return "before upscaling";
+        case Dlss5Placement::AfterUpscale: return "after upscaling";
+    }
+    return "?";
+}
+
 std::string enhance_name(const Settings& s)
 {
     if (s.enhance == Enhance::Off) return "off";

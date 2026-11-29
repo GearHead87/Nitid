@@ -59,6 +59,14 @@ enum class Enhance : std::uint8_t {
 // DLSS 5 looks.
 enum class Dlss5Style : std::uint8_t { Default = 0, Natural = 1, Cinematic = 2 };
 
+// Where DLSS 5 runs when the video is upscaled. On the upscaled frame it adds the most fine detail but costs more
+// (4K: 15 ms per frame); on the source frame it is much cheaper (1080p: 4.8 ms) and looks close (tests/v0.6/02).
+enum class Dlss5Placement : std::uint8_t {
+    Auto,           // after upscaling up to 2560x1440, before upscaling above that
+    BeforeUpscale,
+    AfterUpscale,
+};
+
 // Live input (screen capture): how frames are shown.
 enum class LiveMode : std::uint8_t {
     LowLatency,  // the newest captured frame, as soon as it is ready (frame generation not used)
@@ -88,6 +96,7 @@ struct Settings {
     Dlss5Style dlss5_style = Dlss5Style::Default;
     // DLSS 5 strength, 0 (none) to 1 (the model's full effect).
     float dlss5_intensity = 1.0f;
+    Dlss5Placement dlss5_placement = Dlss5Placement::Auto;
 
     // Nitid's own scene-cut detector. On a cut, frame generation holds the old shot instead of morphing
     // between two unrelated pictures. (The SDK's automatic detection is always off: see spike V3.)
@@ -113,6 +122,7 @@ NITID_EXPORT std::string_view to_string(DlssPreset) noexcept;
 NITID_EXPORT std::string_view to_string(DlssFrameGenMode) noexcept;
 NITID_EXPORT std::string_view to_string(Enhance) noexcept;
 NITID_EXPORT std::string_view to_string(Dlss5Style) noexcept;
+NITID_EXPORT std::string_view to_string(Dlss5Placement) noexcept;
 // Short description of the chosen look, e.g. "off", "DLSS 5", "DLSS 5 natural 50%".
 NITID_EXPORT std::string enhance_name(const Settings& s);
 // Short description of the chosen frame generation, e.g. "VFX medium", "DLSS", "DLSS lite", "off".

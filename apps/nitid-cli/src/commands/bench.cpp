@@ -37,6 +37,7 @@ struct BenchOptions {
     std::string enhance = "off";
     float enhance_intensity = 1.0f;
     std::string proton;
+    std::string enhance_at = "auto";
 };
 
 int run(const BenchOptions& o)
@@ -51,6 +52,9 @@ int run(const BenchOptions& o)
     nitid::parse_cleanup(o.cleanup, s);
     nitid::parse_enhance(o.enhance, s);
     s.dlss5_intensity = o.enhance_intensity;
+    s.dlss5_placement = o.enhance_at == "before" ? nitid::Dlss5Placement::BeforeUpscale
+                        : o.enhance_at == "after" ? nitid::Dlss5Placement::AfterUpscale
+                                                  : nitid::Dlss5Placement::Auto;
 
     nitid::EngineOptions eo;
     eo.proton = o.proton;
@@ -120,7 +124,8 @@ int run(const BenchOptions& o)
     std::println("| Clean-up | {} |", st.cleanup_active ? std::format("{} {}", nitid::to_string(s.cleanup), nitid::to_string(s.cleanup_strength))
                                                         : s.cleanup == nitid::Cleanup::Off ? std::string("off") : "not running (" + st.cleanup_note + ")");
     if (s.enhance != nitid::Enhance::Off)
-        std::println("| Enhance | {} |", st.enhance_active ? nitid::enhance_name(s) : "not running (" + st.enhance_note + ")");
+        std::println("| Enhance | {} |", st.enhance_active ? nitid::enhance_name(s) + (st.enhance_before_upscale ? " (before upscaling)" : "")
+                                                           : "not running (" + st.enhance_note + ")");
     std::println("| Frame generation | {} |",
                  st.frame_gen_active ? std::format("{} x{}", nitid::frame_gen_name(s),
                                                    st.frame_gen_max_multiplier > 0 ? std::clamp(o.multiplier, 2, st.frame_gen_max_multiplier) : o.multiplier)
@@ -165,6 +170,8 @@ Runner add_bench_command(CLI::App& app)
         ->check(CLI::IsMember({"off", "dlss5", "dlss5-default", "dlss5-natural", "dlss5-cinematic"}))
         ->capture_default_str();
     cmd->add_option("--enhance-intensity", o->enhance_intensity, "DLSS 5 strength, 0 to 1")->check(CLI::Range(0.0f, 1.0f));
+    cmd->add_option("--enhance-at", o->enhance_at, "DLSS 5 when upscaling: auto, before, after")
+        ->check(CLI::IsMember({"auto", "before", "after"}));
     cmd->add_option("--proton", o->proton, "DLSS 5: Proton from Steam (e.g. GE-Proton11-12) or its folder");
     cmd->add_option("--sharpness", o->sharpness, "FSR / NIS sharpening, 0 to 1")->check(CLI::Range(0.0f, 1.0f))->capture_default_str();
     cmd->add_option("--multiplier", o->multiplier, "Frame gen multiplier (2-8)")->check(CLI::Range(2, 8))->capture_default_str();

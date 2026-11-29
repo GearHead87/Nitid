@@ -42,6 +42,10 @@ int main(int argc, char** argv)
     cli.add_option("--enhance-intensity", o.settings.dlss5_intensity, "DLSS 5 strength, 0 to 1")
         ->check(CLI::Range(0.0f, 1.0f))
         ->capture_default_str();
+    std::string enhance_at = "auto";
+    cli.add_option("--enhance-at", enhance_at, "DLSS 5 when upscaling: auto (after up to 1440p, before above), before, after")
+        ->check(CLI::IsMember({"auto", "before", "after"}))
+        ->capture_default_str();
     cli.add_option("--proton", o.proton, "DLSS 5: Proton from Steam to use (e.g. GE-Proton11-12, \"Proton 11.0\") or its folder");
     cli.add_option("--sharpness", o.settings.sharpness, "FSR / NIS sharpening, 0 to 1")
         ->check(CLI::Range(0.0f, 1.0f))
@@ -98,6 +102,9 @@ int main(int argc, char** argv)
     parse_frame_gen(frame_gen, o.settings);
     parse_cleanup(cleanup, o.settings);
     parse_enhance(enhance, o.settings);
+    o.settings.dlss5_placement = enhance_at == "before" ? Dlss5Placement::BeforeUpscale
+                                 : enhance_at == "after" ? Dlss5Placement::AfterUpscale
+                                                         : Dlss5Placement::Auto;
     o.settings.live_mode = live_mode == "smooth" ? nitid::LiveMode::Smooth : nitid::LiveMode::LowLatency;
     o.settings.frame_gen_multiplier = multiplier;
 

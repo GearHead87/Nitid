@@ -270,9 +270,19 @@ void PlayerUi::settings_panel(nitid::Engine& e, nitid::Settings& s, const nitid:
         if (ImGui::IsItemDeactivatedAfterEdit()) s.dlss5_intensity = std::round(pct) / 100, dragging = -1;
         else dragging = ImGui::IsItemActive() ? pct : -1;
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("How strongly DLSS 5 changes the picture. Keys: [ and ]");
+        static const std::pair<Dlss5Placement, const char*> pl[] = {{Dlss5Placement::Auto, "Auto"},
+                                                                    {Dlss5Placement::BeforeUpscale, "Before upscaling"},
+                                                                    {Dlss5Placement::AfterUpscale, "After upscaling"}};
+        choice("Runs##dlss5", s.dlss5_placement, pl);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("After upscaling adds the most detail but costs more (4K: ~15 ms per frame).\n"
+                              "Before upscaling is much cheaper (1080p video: ~5 ms) and looks close.\n"
+                              "Auto: after up to 1440p, before above.");
         if (st.enhance_active)
-            dim_text(std::format("{}x{}, {:.2f} ms per frame (DLSS 5 {:.2f} ms on the GPU)", st.work_width, st.work_height,
-                                 st.avg.enhance_ms, st.avg.enhance_gpu_ms));
+            dim_text(std::format("{}x{}{}, {:.2f} ms per frame (DLSS 5 {:.2f} ms on the GPU)",
+                                 st.enhance_before_upscale ? st.source_width : st.work_width,
+                                 st.enhance_before_upscale ? st.source_height : st.work_height,
+                                 st.enhance_before_upscale ? " (before upscaling)" : "", st.avg.enhance_ms, st.avg.enhance_gpu_ms));
         else dim_text(st.enhance_note.empty() ? std::string("Not running") : st.enhance_note);
     }
 

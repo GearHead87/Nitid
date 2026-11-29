@@ -214,7 +214,14 @@ void Pipeline::configure(Size box, const Settings& settings)
         else {
             enhance_on_ = true;
             enhance_tuning_ = {unsigned(settings.dlss5_style), std::clamp(settings.dlss5_intensity, 0.0f, 1.0f)};
-            gx_.dlss5->client(work_.w, work_.h);  // start it now (or keep the running one)
+            // Where (when upscaling): on the upscaled frame (most detail) up to 1440p, on the source frame above that
+            // (4K: 4.8 instead of 15 ms per frame, close to the same look: tests/v0.6/02).
+            const bool big = uint64_t(work_.w) * work_.h > 2560ull * 1440;
+            enhance_before_ = up_ != Up::None && !(work_ == src_) &&
+                              (settings.dlss5_placement == Dlss5Placement::BeforeUpscale ||
+                               (settings.dlss5_placement == Dlss5Placement::Auto && big));
+            const Size at = enhance_before_ ? src_ : work_;
+            gx_.dlss5->client(at.w, at.h);  // start it now (or keep the running one)
             enhance_reset_ = true;
         }
     } else if (gx_.dlss5) {
@@ -284,8 +291,13 @@ void Pipeline::upload(input::DecodedFrame& f, Slot& dst, bool cut)
         flow_reset_ = false;
         timed(motion_ms_, [&] { flow_->push(src); });
     };
+    // DLSS 5 before upscaling: on the source frame, which every upscaler then reads from its input buffer.
+    auto enhance_src = [&](CUdeviceptr p) {
+        if (enhance_before_) enhance(p, src_, cut);
+    };
     if (up_ == Up::Vsr) {
         timed(upload_ms_, [&] { copy_in(upload_.ptr()); });
+        enhance_src(upload_.ptr());
         motion(upload_.ptr());
         timed(upscale_ms_, [&] {
             sr_->run();
@@ -293,6 +305,7 @@ void Pipeline::upload(input::DecodedFrame& f, Slot& dst, bool cut)
         });
     } else if (up_ == Up::Dlss) {
         timed(upload_ms_, [&] { copy_in(dlss_sr_->input()); });
+        enhance_src(dlss_sr_->input());
         motion(dlss_sr_->input());
         timed(upscale_ms_, [&] {
             dlss_sr_->run(dlss_reset_ || cut);  // a new shot: don't carry detail over from the old one
@@ -300,26 +313,27 @@ void Pipeline::upload(input::DecodedFrame& f, Slot& dst, bool cut)
         });
         dlss_reset_ = false;
     } else if (up_ == Up::Spatial) {
-        // GPU frames are read in place; CPU frames are uploaded first.
+        // GPU frames are read in place; CPU frames (and frames DLSS 5 changes first) are uploaded / copied first.
         CUdeviceptr in = f.gpu_rgba.ptr();
-        if (!f.gpu_rgba) {
+        if (!f.gpu_rgba || enhance_before_) {
             timed(upload_ms_, [&] { copy_in(upload_.ptr()); });
             in = upload_.ptr();
         }
+        enhance_src(in);
         motion(in);
         timed(upscale_ms_, [&] { spatial_->run(in, dst.buf.ptr(), cuda_.stream); });
     } else {
         timed(upload_ms_, [&] { copy_in(dst.buf.ptr()); });
         motion(dst.buf.ptr());
     }
-    enhance(dst, cut);
+    if (!enhance_before_) enhance(dst.buf.ptr(), work_, cut);
 }
 
-void Pipeline::enhance(Slot& dst, bool cut)
+void Pipeline::enhance(CUdeviceptr frame, Size size, bool cut)
 {
     enhance_running_ = false;
     if (!enhance_on_) return;
-    dlss5::Client* c = gx_.dlss5->client(work_.w, work_.h);
+    dlss5::Client* c = gx_.dlss5->client(size.w, size.h);
     if (!c) return;
     switch (c->state()) {
         case dlss5::Client::State::Starting: enhance_note_ = "DLSS 5 " + c->note(); return;
@@ -327,7 +341,7 @@ void Pipeline::enhance(Slot& dst, bool cut)
         case dlss5::Client::State::Ready: break;
     }
     const auto t0 = SteadyClock::now();
-    const bool ok = c->run(dst.buf.ptr(), work_.w, work_.h, enhance_reset_ || cut, enhance_tuning_);
+    const bool ok = c->run(frame, size.w, size.h, enhance_reset_ || cut, enhance_tuning_);
     cuda_.sync();
     if (!ok) {
         enhance_note_ = "DLSS 5 failed: " + c->note();
@@ -502,7 +516,8 @@ std::optional<Output> Pipeline::produce_live(bool interpolate, double target)
 bool Pipeline::wait_for_enhance(double timeout_s)
 {
     if (!enhance_on_ || !work_.w) return true;
-    dlss5::Client* c = gx_.dlss5->client(work_.w, work_.h);
+    const Size at = enhance_before_ ? src_ : work_;
+    dlss5::Client* c = gx_.dlss5->client(at.w, at.h);
     const auto t0 = SteadyClock::now();
     while (c && c->state() == dlss5::Client::State::Starting && ms_since(t0) < timeout_s * 1000)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -522,6 +537,7 @@ void Pipeline::fill_stats(Stats& s) const
     s.cleanup_note = cleanup_note_;
     s.enhance_active = enhance_running_;
     s.enhance_note = enhance_note_;
+    s.enhance_before_upscale = enhance_before_;
     s.frame_gen_note = fg_note_;
     s.frame_gen_max_multiplier = fg_dlss_ ? gx_.dlss->caps().max_generated + 1 : 0;
     s.source_frames = source_frames_;

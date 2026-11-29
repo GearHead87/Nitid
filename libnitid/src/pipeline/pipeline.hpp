@@ -91,7 +91,7 @@ private:
     bool fetch_next(int64_t min_index);  // decode + upload one frame into slots_[next_]
     void upload(input::DecodedFrame& f, Slot& dst, bool cut);
     void allocate_ring();
-    void enhance(Slot& dst, bool cut);  // DLSS 5 on a real frame in the ring, in place
+    void enhance(CUdeviceptr frame, Size size, bool cut);  // DLSS 5 on a real frame, in place
     template <class F> void timed(RunningAverage& avg, F&& fn);
     // DLSS-G: frame k of m between slots c and n (generating the pair's frames when needed).
     CUdeviceptr dlss_generated(const Slot& c, const Slot& n, int m, int k);
@@ -116,6 +116,7 @@ private:
     std::string sr_note_, fg_note_, cleanup_note_;
     bool cleanup_active_ = false;
     bool enhance_on_ = false;         // DLSS 5 wanted and available (it may still be starting)
+    bool enhance_before_ = false;     // DLSS 5 on the source frame, before upscaling (else on the upscaled one)
     bool enhance_running_ = false;    // the last frame went through DLSS 5
     bool enhance_reset_ = true;       // DLSS 5 history: start over with the next frame
     std::string enhance_note_;

@@ -29,7 +29,8 @@ std::string enhance_text(const nitid::Settings& s, const nitid::Stats& st)
 {
     if (s.enhance == nitid::Enhance::Off) return "";
     if (st.enhance_active)
-        return std::format(" | {} {:.2f} ms (GPU {:.2f})", nitid::enhance_name(s), st.avg.enhance_ms, st.avg.enhance_gpu_ms);
+        return std::format(" | {}{} {:.2f} ms (GPU {:.2f})", nitid::enhance_name(s),
+                           st.enhance_before_upscale ? " (before upscaling)" : "", st.avg.enhance_ms, st.avg.enhance_gpu_ms);
     return std::format(" | {}", st.enhance_note.empty() ? "DLSS 5 not running" : st.enhance_note);
 }
 

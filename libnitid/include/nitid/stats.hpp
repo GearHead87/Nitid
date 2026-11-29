@@ -36,6 +36,7 @@ struct Stats {
     std::string cleanup_note;     // why clean-up is inactive, if it was asked for
     bool enhance_active = false;  // DLSS 5 is running on the frames
     std::string enhance_note;     // DLSS 5 status: "starting ...", or why it isn't running
+    bool enhance_before_upscale = false;  // DLSS 5 runs on the source frame (before upscaling)
 
     // Rates
     double source_fps = 0;

@@ -260,6 +260,7 @@ void RenderAhead::fill_stats(Stats& s) const
     s.upscaler_mode = p.upscaler_mode;
     s.cleanup_active = p.cleanup_active, s.cleanup_note = p.cleanup_note;
     s.enhance_active = p.enhance_active, s.enhance_note = p.enhance_note;
+    s.enhance_before_upscale = p.enhance_before_upscale;
     s.source_frames = p.source_frames, s.skipped_frames = p.skipped_frames;
     s.generated_frames = p.generated_frames, s.scene_cuts = p.scene_cuts;
     s.avg.decode_ms = p.avg.decode_ms, s.avg.upload_ms = p.avg.upload_ms;
