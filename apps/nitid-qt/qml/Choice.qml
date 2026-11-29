@@ -10,6 +10,14 @@ RowLayout {
     property var value
     property string tip
     signal picked(var value)
+    function sync() {
+        let idx = -1
+        for (let i = 0; i < items.length; ++i)
+            if (items[i].value === value) { idx = i; break }
+        if (box.currentIndex !== idx) box.currentIndex = idx
+    }
+    onValueChanged: sync()
+    onItemsChanged: sync()
     Layout.fillWidth: true
     Label { id: name; color: Theme.text; font.pixelSize: Theme.font; Layout.preferredWidth: 120 }
     ComboBox {
@@ -19,11 +27,10 @@ RowLayout {
         font.pixelSize: Theme.font
         model: row.items
         textRole: "text"
-        currentIndex: {
-            for (let i = 0; i < row.items.length; ++i)
-                if (row.items[i].value === row.value) return i
-            return -1
-        }
+        // Set explicitly (not bound): a ComboBox resets its index when its model is replaced, which would leave a
+        // binding showing the wrong entry.
+        onCountChanged: row.sync()
+        Component.onCompleted: row.sync()
         delegate: ItemDelegate {
             required property var modelData
             required property int index

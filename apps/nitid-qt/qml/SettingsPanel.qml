@@ -137,11 +137,23 @@ Panel {
             TabBar {
                 id: layerTabs
                 Layout.fillWidth: true
+                // The layer shown: set by the user (or after add / copy / remove), kept in range; a TabBar can move its
+                // current tab by itself when the Repeater adds tabs.
+                property int shown: 0
+                currentIndex: shown
+                Connections {
+                    target: nitid
+                    function onStateChanged() {
+                        if (layerTabs.shown >= nitid.layers.length) layerTabs.shown = Math.max(0, nitid.layers.length - 1)
+                        if (layerTabs.currentIndex !== layerTabs.shown) layerTabs.currentIndex = layerTabs.shown
+                    }
+                }
                 Repeater {
                     model: nitid.layers.length
                     TabButton {
                         required property int index
                         focusPolicy: Qt.NoFocus
+                        onClicked: layerTabs.shown = index
                         font.pixelSize: Theme.font
                         text: "Layer " + (index + 1) + (nitid.layers[index] && !nitid.layers[index].enabled ? " (off)" : "")
                     }
@@ -151,14 +163,14 @@ Panel {
                 visible: nitid.layers.length < panel.caps.maxLayers
                 text: "+"
                 tip: "Add a layer: it runs on the result of the layers before it (each costs about as much as the first)"
-                onClicked: { nitid.addLayer(); layerTabs.currentIndex = nitid.layers.length }
+                onClicked: { nitid.addLayer(); layerTabs.shown = nitid.layers.length }
             }
         }
         LayerEditor {
             Layout.fillWidth: true
-            index: Math.min(layerTabs.currentIndex, nitid.layers.length - 1)
-            onRemoved: layerTabs.currentIndex = Math.max(0, layerTabs.currentIndex - 1)
-            onCopied: layerTabs.currentIndex = nitid.layers.length
+            index: Math.max(0, Math.min(layerTabs.shown, nitid.layers.length - 1))
+            onRemoved: layerTabs.shown = Math.max(0, layerTabs.shown - 1)
+            onCopied: layerTabs.shown = nitid.layers.length
         }
         Choice {
             label: "Runs"
