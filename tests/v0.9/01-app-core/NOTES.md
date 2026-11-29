@@ -34,7 +34,7 @@ so `nitid` (Dear ImGui) and the coming `nitid-qt` (Qt Quick) share it:
 - **Moved unchanged:** [key_bindings](../../../apps/core/src/key_bindings.hpp) (actions, keys.conf) and
   [stats_text](../../../apps/core/src/stats_text.hpp) (title, stats line, report).
 - **`apps/nitid` now only has the ImGui app:** the SDL window and events, the file dialog, fullscreen, the overlay
-  and the panels ([app.cpp](../../../apps/nitid/src/app.cpp): 570 → 250 lines; `main.cpp`: 148 → 23 lines).
+  and the panels ([app.cpp](../../../apps/nitid/src/app.cpp): 570 → 224 lines; `main.cpp`: 148 → 23 lines).
 - **Build:** `apps/nitid` pulls `apps/core` in (also in its standalone build). `scripts/bump-version.sh` updates the
   libnitid version `apps/core` asks for.
 
