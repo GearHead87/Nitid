@@ -192,3 +192,19 @@ extern "C" __global__ void rgba_to_yuyv(const uchar4* src, int sw, int sh, unsig
     o[2] = (unsigned char)(16.0f + 219.0f * yy[1] + 0.5f);
     o[3] = (unsigned char)fminf(fmaxf(128.0f + 224.0f * cr * 0.5f + 0.5f, 0.0f), 255.0f);
 }
+
+// Subtitles burnt in (recording, camera, export): a premultiplied RGBA8 image (w x h) over the frame (dst_w wide,
+// tightly packed) at (x, y): dst = src + dst * (1 - src alpha).
+extern "C" __global__ void blend_premul(uchar4* dst, int dst_w, int dst_h, const uchar4* src, int x, int y, int w, int h)
+{
+    const int sx = blockIdx.x * blockDim.x + threadIdx.x, sy = blockIdx.y * blockDim.y + threadIdx.y;
+    if (sx >= w || sy >= h) return;
+    const int dx = x + sx, dy = y + sy;
+    if (dx < 0 || dy < 0 || dx >= dst_w || dy >= dst_h) return;
+    const uchar4 s = src[size_t(sy) * w + sx];
+    if (s.w == 0) return;
+    uchar4& d = dst[size_t(dy) * dst_w + dx];
+    const unsigned inv = 255 - s.w;
+    d = make_uchar4((unsigned char)(s.x + (d.x * inv + 127) / 255), (unsigned char)(s.y + (d.y * inv + 127) / 255),
+                    (unsigned char)(s.z + (d.z * inv + 127) / 255), d.w);
+}

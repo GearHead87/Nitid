@@ -3,6 +3,7 @@
 //
 //   nitid-cli export in.mp4 -o out.mkv [--upscale ultra] [--frame-gen high --multiplier 2] [--preset NAME]
 //                    [--size 3840x2160] [--start 30 --duration 60] [--codec hevc|h264|av1] [--quality 23 | --bitrate 20000]
+//                    [--sub FILE | --sub-track N|LANG] [--sub-style KEY=VALUE ...] [--sub-delay MS]
 #include "commands/commands.hpp"
 #include "settings_options.hpp"
 
@@ -33,6 +34,11 @@ struct ExportOptions {
     bool hw_decode = true;
     bool quiet = false;
     std::string proton;
+    // Subtitles burnt in (0.11): a file, or one of the video's tracks; the look from subtitles.conf + --sub-style.
+    std::string sub_file, sub_track;
+    std::vector<std::string> sub_style;
+    double sub_delay_ms = 0;
+    bool sub_delay_given = false;
 };
 
 std::string clock_text(double s)
@@ -69,6 +75,42 @@ int run(const ExportOptions& o)
         return 2;
     }
     engine->set_headless_output(bw, bh);
+    if (!o.sub_file.empty() || !o.sub_track.empty()) {
+        nitid::SubtitleStyle ss;
+        std::vector<std::string> langs;
+        nitid::load_subtitle_style(ss, langs);
+        std::string text;
+        for (const auto& kv : o.sub_style) text += kv + "\n";
+        nitid::parse_subtitle_style(text, ss, langs);
+        if (o.sub_delay_given) ss.delay_s = o.sub_delay_ms / 1000;
+        ss.visible = true;
+        engine->set_subtitle_style(ss);
+        int id = -1;
+        if (!o.sub_file.empty()) {
+            try {
+                id = engine->load_subtitle_file(o.sub_file);
+            } catch (const nitid::Error& e) {
+                std::println(stderr, "nitid-cli export: {}", e.what());
+                return 2;
+            }
+        } else {
+            const auto tracks = engine->subtitle_tracks();
+            if (o.sub_track.find_first_not_of("0123456789") == std::string::npos) {
+                const size_t n = std::stoul(o.sub_track);
+                if (n >= 1 && n <= tracks.size()) id = tracks[n - 1].id;
+            } else {
+                for (const auto& t : tracks)
+                    if (id < 0 && nitid::language_matches(t.language, o.sub_track)) id = t.id;
+            }
+            if (id < 0) {
+                std::println(stderr, "nitid-cli export: no subtitle track {} (the file has {})", o.sub_track, tracks.size());
+                return 2;
+            }
+        }
+        engine->select_subtitle(id);
+        for (const auto& t : engine->subtitle_tracks())
+            if (t.id == id) std::println("Subtitles {} (burnt in)", nitid::subtitle_track_label(t));
+    }
     if (o.start > 0) engine->seek(o.start);
     if (s.enhance != nitid::Enhance::Off) {
         if (!engine->capabilities().dlss5) std::println("DLSS 5    not available: {}", engine->capabilities().dlss5_error);
@@ -149,6 +191,11 @@ Runner add_export_command(CLI::App& app)
     cmd->add_flag("--no-audio", o->no_audio, "Leave the sound out");
     cmd->add_flag("!--sw-decode", o->hw_decode, "Decode in software instead of NVDEC");
     cmd->add_flag("--quiet,-q", o->quiet, "No progress line");
+    cmd->add_option("--sub", o->sub_file, "Burn in this subtitle file (.srt .ass .ssa .vtt .sub .sup .idx)");
+    cmd->add_option("--sub-track", o->sub_track, "Burn in one of the video's subtitle tracks: a number (1 = the first) or a language");
+    cmd->add_option("--sub-style", o->sub_style, "Subtitle look, KEY=VALUE as in subtitles.conf (size=60, colour=FFFF00FF ...)")
+        ->expected(1, -1);
+    cmd->add_option("--sub-delay", o->sub_delay_ms, "Subtitle delay in ms (+ = later)")->each([o](const std::string&) { o->sub_delay_given = true; });
     cmd->add_option("--proton", o->proton, "DLSS 5: Proton from Steam (e.g. GE-Proton11-12) or its folder");
     return [cmd, o]() -> int { return *cmd ? run(*o) : -1; };
 }

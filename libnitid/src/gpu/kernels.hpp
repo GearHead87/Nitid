@@ -50,8 +50,13 @@ public:
     bool has_yuyv() const { return yuyv_ != nullptr; }
     void rgba_to_yuyv(CUdeviceptr rgba, int sw, int sh, CUdeviceptr yuyv, int w, int h, CUstream stream);
 
+    // Subtitles burnt in: premultiplied RGBA8 (w x h, tightly packed) over an RGBA8 frame (dw x dh) at (x, y).
+    bool has_blend() const { return blend_ != nullptr; }
+    void blend_premul(CUdeviceptr frame, int dw, int dh, CUdeviceptr image, int x, int y, int w, int h, CUstream stream);
+
 private:
     CUmodule module_ = nullptr;
+    CUfunction blend_ = nullptr;
     CUfunction nv12_ = nullptr;
     CUfunction yuyv_ = nullptr;
     CUfunction luma_ = nullptr;

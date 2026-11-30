@@ -87,6 +87,29 @@ struct Engine::Impl {
     std::shared_ptr<subs::Decoder> sub_decoder;        // the shown embedded track's (fed by the demuxer)
     int sub_selected = -1;
     SubtitleStyle sub_style;
+    // Burn-in (recordings, camera, export): the frame copied, the subtitles drawn over it on our own stream.
+    CUstream burn_stream = nullptr;
+    gpu::CudaBuffer burn_frame, burn_image;
+    uint64_t burn_version = UINT64_MAX;
+
+    // The frame at ptr (size, video time t) with the subtitles on it, or ptr itself when there are none.
+    CUdeviceptr burn_in(CUdeviceptr ptr, Size size, double t)
+    {
+        const subs::Image* img = subtitles_for(subs::Renderer::BurnIn, t, size, size);
+        if (!img || !kernels->has_blend()) return ptr;
+        if (!burn_stream) NITID_CU(cuStreamCreate(&burn_stream, CU_STREAM_NON_BLOCKING));
+        const size_t bytes = size_t(size.w) * size.h * 4, img_bytes = size_t(img->w) * img->h * 4;
+        if (burn_frame.size() != bytes) burn_frame = gpu::CudaBuffer(bytes);
+        if (burn_image.size() < img_bytes) burn_image = gpu::CudaBuffer(img_bytes), burn_version = UINT64_MAX;
+        NITID_CU(cuMemcpyDtoDAsync(burn_frame.ptr(), ptr, bytes, burn_stream));
+        if (img->version != burn_version) {
+            NITID_CU(cuMemcpyHtoDAsync(burn_image.ptr(), img->rgba.data(), img_bytes, burn_stream));
+            burn_version = img->version;
+        }
+        kernels->blend_premul(burn_frame.ptr(), int(size.w), int(size.h), burn_image.ptr(), img->x, img->y, img->w, img->h, burn_stream);
+        NITID_CU(cuStreamSynchronize(burn_stream));  // the recorder / camera read it on their own streams
+        return burn_frame.ptr();
+    }
 
     input::FfmpegFileSource* file_source()
     {
@@ -320,6 +343,13 @@ Engine::~Engine()
         impl_->camera.reset();
     }
     impl_->ahead.reset();  // stops the worker before the pipeline goes
+    if (impl_->burn_stream) {
+        impl_->cuda->make_current();
+        cuStreamSynchronize(impl_->burn_stream);
+        impl_->burn_frame = {};
+        impl_->burn_image = {};
+        cuStreamDestroy(impl_->burn_stream);
+    }
     impl_->audio.reset();
     impl_->pipe.reset();
     impl_->source.reset();
@@ -774,9 +804,9 @@ bool Engine::render_frame()
         const double nominal = m.settings.frame_gen == FrameGen::Off  ? fps
                                : m.settings.frame_gen_multiplier > 0 ? fps * m.settings.frame_gen_multiplier
                                                                       : m.refresh_hz;
-        m.record_window_frame(f->ptr, f->size, f->pos / fps, nominal);
+        m.record_window_frame(m.sub_style.burn_in ? m.burn_in(f->ptr, f->size, f->pos / fps) : f->ptr, f->size, f->pos / fps, nominal);
     }
-    if (m.camera) m.camera_frame(f->ptr, f->size, Impl::wall_s());
+    if (m.camera) m.camera_frame(m.sub_style.burn_in ? m.burn_in(f->ptr, f->size, f->pos / fps) : f->ptr, f->size, Impl::wall_s());
     m.count_output();
     return true;
 }
@@ -828,7 +858,9 @@ bool Engine::end_of_source()
                                                    m.presenter->window_size(), last->size));
     m.presenter->present(last ? last->ptr : 0, last ? last->size : pipeline::Size{});
     m.presenter->set_subtitles(nullptr);
-    if (m.camera && last) m.camera_frame(last->ptr, last->size, Impl::wall_s());
+    if (m.camera && last)
+        m.camera_frame(m.sub_style.burn_in ? m.burn_in(last->ptr, last->size, last->pos / m.source->info().fps) : last->ptr,
+                       last->size, Impl::wall_s());
     return false;
 }
 
@@ -900,14 +932,16 @@ bool Engine::render_headless(std::span<std::uint8_t> rgba)
     if (!out) return false;
     ++m.headless_n;
     m.position_s = position / m.source->info().fps;
-    if (m.recorder || m.camera) m.cuda->sync();  // (they convert on their own streams)
-    if (m.recorder) m.recorder->add(out->ptr, out->size.w, 0);
-    if (m.camera) m.camera_frame(out->ptr, out->size, position / m.source->info().fps);
+    if (m.recorder || m.camera || m.sub_selected >= 0) m.cuda->sync();  // (they convert on their own streams)
+    // Export: the subtitle track chosen is always burnt in (there is no window to draw it over).
+    const CUdeviceptr frame = m.sub_selected >= 0 ? m.burn_in(out->ptr, out->size, position / m.source->info().fps) : out->ptr;
+    if (m.recorder) m.recorder->add(frame, out->size.w, 0);
+    if (m.camera) m.camera_frame(frame, out->size, position / m.source->info().fps);
     if (!rgba.empty()) {
         size_t bytes = size_t(out->size.w) * out->size.h * 4;
         if (rgba.size() < bytes) throw Error("render_headless(): output buffer too small");
         auto t0 = SteadyClock::now();
-        NITID_CU(cuMemcpyDtoHAsync(rgba.data(), out->ptr, bytes, m.cuda->stream));
+        NITID_CU(cuMemcpyDtoHAsync(rgba.data(), frame, bytes, m.cuda->stream));
         m.cuda->sync();
         m.output_ms.add(ms_since(t0));
     }

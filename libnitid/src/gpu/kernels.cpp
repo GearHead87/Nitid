@@ -59,6 +59,7 @@ Kernels::Kernels()
     if (cuModuleGetFunction(&rgbx_, module_, "rgbx_to_rgba") != CUDA_SUCCESS) rgbx_ = nullptr;
     if (cuModuleGetFunction(&nv12_, module_, "rgba_to_nv12") != CUDA_SUCCESS) nv12_ = nullptr;
     if (cuModuleGetFunction(&yuyv_, module_, "rgba_to_yuyv") != CUDA_SUCCESS) yuyv_ = nullptr;
+    if (cuModuleGetFunction(&blend_, module_, "blend_premul") != CUDA_SUCCESS) blend_ = nullptr;
     if (cuModuleGetFunction(&luma_, module_, "rgba_to_luma") != CUDA_SUCCESS ||
         cuModuleGetFunction(&flow_, module_, "flow_to_motion") != CUDA_SUCCESS)
         luma_ = flow_ = nullptr;
@@ -115,6 +116,13 @@ void Kernels::rgba_to_nv12(CUdeviceptr rgba, int src_w, int w, int h, CUdevicept
     if (!nv12_) failf("encoder colour conversion kernel missing");
     void* args[] = {&rgba, &src_w, &w, &h, &y, &y_pitch, &uv, &uv_pitch};
     NITID_CU(cuLaunchKernel(nv12_, div_up(w / 2, 16), div_up(h / 2, 16), 1, 16, 16, 1, 0, stream, args, nullptr));
+}
+
+void Kernels::blend_premul(CUdeviceptr frame, int dw, int dh, CUdeviceptr image, int x, int y, int w, int h, CUstream stream)
+{
+    if (!blend_) failf("subtitle blend kernel missing");
+    void* args[] = {&frame, &dw, &dh, &image, &x, &y, &w, &h};
+    NITID_CU(cuLaunchKernel(blend_, div_up(w, 32), div_up(h, 8), 1, 32, 8, 1, 0, stream, args, nullptr));
 }
 
 void Kernels::rgba_to_yuyv(CUdeviceptr rgba, int sw, int sh, CUdeviceptr yuyv, int w, int h, CUstream stream)
