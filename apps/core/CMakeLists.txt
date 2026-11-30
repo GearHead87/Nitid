@@ -15,6 +15,7 @@ find_package(CLI11 REQUIRED CONFIG)
 add_library(nitid_app_core STATIC
   src/app_options.cpp     # the GUI apps' command line
   src/player.cpp          # the player logic
+  src/camera_setup.cpp    # the virtual camera's device (v4l2loopback; polkit when it needs root)
   src/key_bindings.cpp    # actions and keys.conf
   src/stats_text.cpp      # title / terminal stats
 )

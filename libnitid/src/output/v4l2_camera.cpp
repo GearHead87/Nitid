@@ -15,6 +15,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 
 namespace nitid::output {
 
@@ -22,30 +23,39 @@ namespace {
 
 const char* kLoad = "load v4l2loopback first, e.g.: sudo modprobe v4l2loopback devices=1 video_nr=42 card_label=\"Nitid Camera\" exclusive_caps=1";
 
-bool is_loopback(int fd)
+// The card label (e.g. "Nitid Camera") of a v4l2loopback device, or nothing if fd isn't one.
+std::optional<std::string> loopback_name(int fd)
 {
     v4l2_capability cap{};
-    if (ioctl(fd, VIDIOC_QUERYCAP, &cap) != 0) return false;
-    return std::string(reinterpret_cast<const char*>(cap.driver)).find("loopback") != std::string::npos;
+    if (ioctl(fd, VIDIOC_QUERYCAP, &cap) != 0) return {};
+    if (std::string(reinterpret_cast<const char*>(cap.driver)).find("loopback") == std::string::npos) return {};
+    return std::string(reinterpret_cast<const char*>(cap.card));
 }
+
+bool is_loopback(int fd) { return loopback_name(fd).has_value(); }
 
 } // namespace
 
+// The device labelled "Nitid Camera" if there is one (not another program's, e.g. OBS's), else the first.
 std::string V4l2Camera::find_loopback()
 {
     namespace fs = std::filesystem;
     std::error_code ec;
     std::vector<std::string> devs;
     for (const auto& e : fs::directory_iterator("/sys/class/video4linux", ec)) devs.push_back("/dev/" + e.path().filename().string());
-    std::sort(devs.begin(), devs.end());
+    std::sort(devs.begin(), devs.end(), [](const std::string& a, const std::string& b) {
+        return a.size() != b.size() ? a.size() < b.size() : a < b;  // video2 before video10
+    });
+    std::string first;
     for (const auto& d : devs) {
         const int fd = open(d.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
         if (fd < 0) continue;
-        const bool ok = is_loopback(fd);
+        const auto name = loopback_name(fd);
         close(fd);
-        if (ok) return d;
+        if (name && *name == "Nitid Camera") return d;
+        if (name && first.empty()) first = d;
     }
-    return {};
+    return first;
 }
 
 V4l2Camera::V4l2Camera(gpu::CudaContext& cuda, gpu::Kernels& kernels, const std::string& device, uint32_t width,

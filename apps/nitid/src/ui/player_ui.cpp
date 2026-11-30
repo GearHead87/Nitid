@@ -535,13 +535,15 @@ void PlayerUi::settings_panel(nitid::Engine& e, nitid::Settings& s, const nitid:
         ImGui::SameLine();
         if (st.recording) dim_text(std::format("{:.0f} s, {} frames: {}", st.record_s, st.record_frames, st.record_path));
         else ImGui::NewLine();
+        ImGui::BeginDisabled(camera_pending_);
         if (ImGui::Button(st.camera_active ? "Camera off" : "Virtual camera")) a.toggle_camera = true;
-        if (ImGui::IsItemHovered())
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("Sends the picture to a v4l2loopback webcam for browsers, OBS, Discord ... Key: F10\n"
-                              "Needs: sudo modprobe v4l2loopback exclusive_caps=1 card_label=\"Nitid Camera\"");
+                              "If the camera driver isn't loaded yet, your desktop asks for your password to load it.");
         ImGui::SameLine();
         if (st.camera_active) dim_text(std::format("{}: {} frames sent", st.camera_device, st.camera_frames));
-        else if (!st.camera_note.empty()) dim_text(st.camera_note);
+        else if (!camera_note_.empty()) dim_text(camera_note_);
         else ImGui::NewLine();
     }
 

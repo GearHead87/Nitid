@@ -9,6 +9,7 @@
 // then once per display refresh: before_render(), engine().render_frame(), after_render(). Actions that belong to
 // the app (quit, the file dialog, fullscreen, its panels) come back through Hooks::app_action.
 #include "app_options.hpp"
+#include "camera_setup.hpp"
 #include "key_bindings.hpp"
 
 #include <nitid/nitid.hpp>
@@ -66,7 +67,12 @@ public:
     bool open_file(const std::string& path);
     void open_live(const std::string& pipewire_target);  // empty: screen capture through the portal
     void toggle_record(const std::string& path = {});    // empty: a new file in the recordings folder
+    // Virtual camera on / off. Without --camera DEVICE it uses Nitid's v4l2loopback device, and if that needs the
+    // driver loaded (or a device added), asks for permission first (CameraSetup: the desktop's password prompt).
     void toggle_camera();
+    bool camera_pending() const { return camera_setup_.running(); }  // waiting for the password prompt
+    // The camera's status line when it isn't sending: waiting for permission, the last problem, or the engine's note.
+    std::string camera_note() const;
     void next_preset();
     void set_lut(const std::string& path);
     void apply_settings();  // after changing settings()
@@ -85,6 +91,7 @@ public:
 private:
     void notice(const std::string& text);
     void title_changed();
+    void start_camera(const std::string& device);
     bool handle(Action a);  // false: not the player's
 
     using clock_type = std::chrono::steady_clock;
@@ -100,6 +107,8 @@ private:
     bool ended_ = false;
     std::string error_;
     bool was_camera_ = false;
+    CameraSetup camera_setup_;
+    std::string camera_note_;  // the last setup / start problem (cleared when the camera starts)
     bool was_recording_ = false;  // to notice when the engine ends a recording (seek, size change)
     // Run state
     clock_type::time_point t_start_ = clock_type::now(), t_title_ = t_start_, t_stats_ = t_start_;

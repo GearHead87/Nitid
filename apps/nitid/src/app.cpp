@@ -202,6 +202,7 @@ int App::run()
 
         // On-screen controls for this frame.
         overlay_->begin_frame();
+        ui_.set_camera_status(player_->camera_note(), player_->camera_pending());
         UiActions ua = ui_.draw(engine, player_->settings(), player_->source(), player_->ended(), fullscreen_, now, player_->error());
         overlay_->end_frame();
         if (ua.settings_changed) player_->apply_settings();

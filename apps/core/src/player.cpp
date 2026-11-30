@@ -161,21 +161,61 @@ void Player::toggle_camera()
         notice("virtual camera off");
         return;
     }
+    if (camera_setup_.running()) {
+        notice("virtual camera: waiting for the password prompt");
+        return;
+    }
+    if (!opts_.camera_device.empty()) return start_camera(opts_.camera_device);
+    const CameraCheck c = check_camera();
+    switch (c.need) {
+        case CameraCheck::Need::Ready:
+            if (!c.note.empty()) std::println("Virtual camera: {}", c.note);
+            return start_camera(c.device);
+        case CameraCheck::Need::Impossible:
+            camera_note_ = c.note;
+            std::println(stderr, "Virtual camera: {}", c.note);
+            notice("virtual camera: " + c.note);
+            return;
+        case CameraCheck::Need::LoadDriver:
+        case CameraCheck::Need::AddDevice: {
+            const bool load = c.need == CameraCheck::Need::LoadDriver;
+            camera_setup_.start(c.need);
+            camera_note_.clear();
+            std::println("Virtual camera: asking for permission to {} (polkit)",
+                         load ? "load the v4l2loopback driver" : "add Nitid's device to v4l2loopback");
+            notice(load ? "virtual camera: enter your password to load the camera driver"
+                        : "virtual camera: enter your password to add Nitid's camera device");
+            return;
+        }
+    }
+}
+
+void Player::start_camera(const std::string& device)
+{
     nitid::CameraOptions co;
-    co.device = opts_.camera_device;
+    co.device = device;
     co.width = opts_.camera_w;
     co.height = opts_.camera_h;
     try {
         engine_->start_camera(co);
     } catch (const nitid::Error& e) {
+        camera_note_ = e.what();
         std::println(stderr, "{}", e.what());
         notice(e.what());
         return;
     }
+    camera_note_.clear();
     was_camera_ = true;
     const auto dev = engine_->stats().camera_device;
     std::println("Virtual camera on: {} ({}x{})", dev, co.width, co.height);
     notice(std::format("virtual camera: {} ({}x{}), F10 stops", dev, co.width, co.height));
+}
+
+std::string Player::camera_note() const
+{
+    if (camera_setup_.running()) return "Waiting for permission (your desktop's password prompt)...";
+    if (!camera_note_.empty()) return camera_note_;
+    return engine_->stats().camera_note;
 }
 
 void Player::toggle_record(const std::string& path)
@@ -262,6 +302,16 @@ void Player::before_render()
     if (was_camera_ && !engine_->camera_active()) {  // stopped by an error (e.g. the device went away)
         was_camera_ = false;
         notice("virtual camera stopped: " + engine_->stats().camera_note);
+    }
+    if (CameraSetup::Result r; camera_setup_.take_result(r)) {
+        if (r.ok) {
+            std::println("Virtual camera: {} ready", r.device);
+            start_camera(r.device);
+        } else {
+            camera_note_ = r.note;
+            std::println(stderr, "{}", r.note);
+            notice(r.note);
+        }
     }
     if (was_recording_ && !engine_->recording()) {  // the engine ended it (seek, size change, error)
         was_recording_ = false;

@@ -26,6 +26,8 @@ struct Bridge::Snapshot {
     std::string audio, source_name, error, codec, decoder;
     uint32_t src_w = 0, src_h = 0;
     double src_fps = 0;
+    std::string camera_note;  // Player::camera_note()
+    bool camera_pending = false;
     Edited edited;
     uint64_t seq = 0;  // the last command applied before it was taken
     nitid::Stats stats;
@@ -208,6 +210,8 @@ void Bridge::take_snapshot()
     s->paused = e.paused();
     s->position = e.position();
     s->error = player_->error();
+    s->camera_note = player_->camera_note();
+    s->camera_pending = player_->camera_pending();
     s->edited.volume = e.volume();
     s->edited.muted = e.muted();
     s->edited.audio_delay = e.audio_delay();
@@ -279,7 +283,7 @@ void Bridge::update_properties()
     std::string live = st.live ? std::format("{} | {:.0f} ms from capture to screen", st.capture_status, st.live_latency_ms) : "";
     std::string sound = st.audio_active ? std::format("In sync within {:+.1f} ms (speaker delay {:.0f} ms)", st.av_sync_ms, st.audio_latency_ms) : "";
     std::string record = st.recording ? std::format("{:.0f} s, {} frames: {}", st.record_s, st.record_frames, st.record_path) : "";
-    std::string camera = st.camera_active ? std::format("{}: {} frames sent", st.camera_device, st.camera_frames) : st.camera_note;
+    std::string camera = st.camera_active ? std::format("{}: {} frames sent", st.camera_device, st.camera_frames) : s->camera_note;
 
     QStringList stat_lines;
     if (s->has_source) {
@@ -320,6 +324,7 @@ void Bridge::update_properties()
               {"recordS", st.record_s},
               {"recordPath", q(st.record_path)},
               {"cameraActive", st.camera_active},
+              {"cameraPending", s->camera_pending},
               {"captureStatus", q(st.capture_status)},
               {"captureFailed", st.capture_failed},
               {"captureFps", st.capture_fps},

@@ -43,6 +43,8 @@ public:
     UiState& state() { return state_; }
     void set_keys(const KeyMap* keys) { keys_ = keys; }  // for the help panel
     // A short message shown at the top of the window for a few seconds ("preset: Film", "recording ...").
+    // The virtual camera's status when it isn't sending (Player::camera_note) and whether a password prompt is open.
+    void set_camera_status(std::string note, bool pending) { camera_note_ = std::move(note), camera_pending_ = pending; }
     void notice(std::string text, double now_s) { notice_ = std::move(text), notice_until_s_ = now_s + 2.5; }
 
 private:
@@ -59,6 +61,8 @@ private:
     double last_seek_s_ = -1;  // throttles seeking while the seek bar is dragged
     const KeyMap* keys_ = nullptr;
     std::string notice_;
+    std::string camera_note_;
+    bool camera_pending_ = false;
     double notice_until_s_ = 0;
     // Presets section
     std::vector<std::string> presets_;

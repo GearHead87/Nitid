@@ -222,7 +222,8 @@ Panel {
         Layout.fillWidth: true
         Btn {
             text: panel.st.cameraActive ? "Camera off" : "Virtual camera"
-            tip: "Sends the picture to a v4l2loopback webcam for browsers, OBS, Discord ... Key: F10\nNeeds: sudo modprobe v4l2loopback exclusive_caps=1 card_label=\"Nitid Camera\""
+            tip: "Sends the picture to a v4l2loopback webcam for browsers, OBS, Discord ... Key: F10\nIf the camera driver isn't loaded yet, your desktop asks for your password to load it."
+            enabled: !panel.st.cameraPending
             onClicked: nitid.act("camera")
         }
         Note { text: panel.st.cameraText }

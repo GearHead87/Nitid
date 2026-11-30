@@ -29,7 +29,7 @@ public:
     uint32_t width() const { return w_; }
     uint32_t height() const { return h_; }
 
-    static std::string find_loopback();  // the first v4l2loopback device, or ""
+    static std::string find_loopback();  // the "Nitid Camera" v4l2loopback device, else the first, or ""
 
 private:
     gpu::CudaContext& cuda_;
