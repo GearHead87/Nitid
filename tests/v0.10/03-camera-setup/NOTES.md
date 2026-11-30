@@ -17,6 +17,7 @@
   - `[QUIT_AFTER=8] tests/v0.10/03-camera-setup/run.sh app <nitid|nitid-qt> [binary] [options]`
   - Someone at the computer answers the prompt. The driver state for each case is set by hand first
     (`sudo modprobe -r v4l2loopback`).
+- **Release tarball 0.10.2:** the same (H: nitid added its device after the password; I: nitid-qt, Cancel).
 - **Full output:** [output-2026-11-30.md](output-2026-11-30.md)
 
 ## How it works

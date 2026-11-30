@@ -159,6 +159,21 @@ Found while building: Ubuntu 24.04's Vulkan headers only know the old name of th
 - **Fullscreen** (tests/v0.10/02 on this tarball, 5 runs per case): 0 of 15 froze, no GPU faults
   ([output](../../v0.10/02-nitid-qt-fullscreen/output-2026-11-30-v0.10.1.md)).
 
+## 0.10.2 (2026-11-30)
+
+[output-2026-11-30-v0.10.2.md](output-2026-11-30-v0.10.2.md) (`--no-build`; the tarball was built just before with
+`packaging/linux/docker-build.sh`, 38 MB). The change: the virtual camera sets up its own device (polkit prompt).
+- **Same as 0.10.1:** identical frames to the developer build in all seven jobs (the same 14 hashes as 0.10.0 and
+  0.10.1); `nitid-qt`'s picture bit for bit the tarball `nitid`'s; two DLSS 5 layers while recording; no Qt warnings;
+  nitid-qt played at 165 fps, 0 missed refreshes, A/V −2.2 ms.
+- **Camera row ran again:** a "Nitid Camera" `/dev/video42` added for the test (`v4l2loopback-ctl add`), 144 frames in
+  6 s, FFmpeg read 48 in 2 s. Removed afterwards.
+- **Missed refreshes:** some rows had 12–47, others 0. 0.10.1's run was noisy in other rows; the drawing code
+  didn't change.
+- **The new setup from this tarball** (tests/v0.10/03, cases H and I): nitid added its device beside OBS's after the
+  password; nitid-qt with Cancel: "not set up (the password prompt was cancelled, ...)"; 0 missed refreshes while the
+  prompt was open ([output](../../v0.10/03-camera-setup/output-2026-11-30.md)).
+
 ## Findings
 
 - **The DLSS runtime comes from NVIDIA's GitHub SDK repository** (raw files at a pinned tag, SHA-256 checked by
