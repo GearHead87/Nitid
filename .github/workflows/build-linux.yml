@@ -44,6 +44,9 @@ jobs:
         with:
           path: ${{ runner.temp }}/nitid-work/deps
           key: linux-deps-ubuntu-24.04-${{ hashFiles('packaging/linux/versions.env', 'packaging/linux/build-deps.sh') }}
+          # A changed key starts from the last cache: build-deps.sh's stamps then rebuild only what changed (FFmpeg /
+          # SDL3 / libass, or Qt: Qt has its own stamp, so a change elsewhere doesn't spend ~40 minutes on it).
+          restore-keys: linux-deps-ubuntu-24.04-
 
       - name: Build, test and pack
         run: packaging/linux/build-release.sh "$RUNNER_TEMP/nitid-work" dist

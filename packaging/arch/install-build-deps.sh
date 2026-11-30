@@ -11,7 +11,7 @@ pacman -Syu --noconfirm --needed \
   base-devel git cmake ninja pkgconf \
   cuda \
   vulkan-headers vulkan-icd-loader \
-  ffmpeg sdl3 cli11 \
+  ffmpeg sdl3 cli11 libass fontconfig \
   qt6-base qt6-declarative \
   libpipewire dbus zlib \
   mingw-w64-gcc

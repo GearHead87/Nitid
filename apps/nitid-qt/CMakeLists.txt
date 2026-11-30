@@ -41,7 +41,7 @@ qt_add_qml_module(nitid-qt
   QML_FILES
     qml/Main.qml qml/ControlBar.qml qml/SettingsPanel.qml qml/LayerEditor.qml qml/StatsPanel.qml qml/KeysPanel.qml
     qml/OpenScreen.qml qml/Notice.qml qml/CompareOverlay.qml
-    qml/Theme.qml qml/Panel.qml qml/Section.qml qml/Note.qml qml/Btn.qml qml/Check.qml qml/Choice.qml qml/Percent.qml
+    qml/Theme.qml qml/Panel.qml qml/Section.qml qml/Note.qml qml/Btn.qml qml/Check.qml qml/Choice.qml qml/Percent.qml qml/Num.qml qml/ColourChoice.qml qml/SubtitlePanel.qml
 )
 target_include_directories(nitid-qt PRIVATE src)
 target_compile_options(nitid-qt PRIVATE -Wall -Wextra)

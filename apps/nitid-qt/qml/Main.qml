@@ -11,7 +11,7 @@ Item {
     readonly property var st: nitid.state
     readonly property var cfg: nitid.settings
     property bool idle: false
-    readonly property bool overControls: bar.hovered || settings.hovered || stats.hovered || keys.hovered
+    readonly property bool overControls: bar.hovered || settings.hovered || subtitles.hovered || stats.hovered || keys.hovered
     readonly property bool controlsShown: nitid.uiVisible && (!st.hasSource || !idle || st.paused || st.ended || st.error !== "" || overControls)
 
     palette {
@@ -69,6 +69,12 @@ Item {
         anchors { right: parent.right; top: parent.top; margins: Theme.pad }
         maxHeight: parent.height - 2 * Theme.pad - (bar.visible ? bar.height : 0)
     }
+    SubtitlePanel {
+        id: subtitles
+        visible: nitid.uiVisible && nitid.showSubtitles && root.st.hasSource && !root.st.live
+        anchors { right: settings.visible ? settings.left : parent.right; top: parent.top; margins: Theme.pad }
+        maxHeight: parent.height - 2 * Theme.pad - (bar.visible ? bar.height : 0)
+    }
     StatsPanel {
         id: stats
         visible: nitid.uiVisible && nitid.showStats && root.st.hasSource
@@ -96,8 +102,15 @@ Item {
         nameFilters: ["3D LUTs (*.cube)", "All files (*)"]
         onAccepted: nitid.setLut(selectedFile)
     }
+    FileDialog {
+        id: subtitleDialog
+        title: "Load subtitles"
+        nameFilters: ["Subtitles (*.srt *.ass *.ssa *.vtt *.sub *.sup *.idx)", "All files (*)"]
+        onAccepted: nitid.loadSubtitle(selectedFile)
+    }
     Connections {
         target: nitid
+        function onOpenSubtitleRequested() { subtitleDialog.open() }
         function onOpenFileRequested() { videoDialog.open() }
         function onOpenLutRequested() { lutDialog.open() }
     }

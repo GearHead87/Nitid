@@ -13,7 +13,7 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends \
   ca-certificates curl git xz-utils file patchelf \
-  build-essential gcc-14 g++-14 cmake ninja-build pkg-config nasm \
+  build-essential gcc-14 g++-14 cmake ninja-build meson pkg-config nasm \
   libvulkan-dev \
   zlib1g-dev \
   libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \

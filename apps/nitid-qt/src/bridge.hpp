@@ -38,6 +38,7 @@ class Bridge : public QObject {
     Q_PROPERTY(QVariantMap settings READ settings NOTIFY settingsChanged)  // nitid::Settings, one key per control
     Q_PROPERTY(QVariantList layers READ layers NOTIFY settingsChanged)     // the DLSS 5 layers in use
     Q_PROPERTY(QVariantMap controls READ controls NOTIFY controlsChanged)  // compareSplit, volume, muted, audioDelayMs
+    Q_PROPERTY(QVariantMap subtitles READ subtitles NOTIFY subtitlesChanged)  // tracks, selected, style, languages
     Q_PROPERTY(QVariantMap caps READ caps CONSTANT)                     // what this machine can do
     Q_PROPERTY(QVariantList keyList READ key_list CONSTANT)             // [{keys, help}] for the keys panel
     Q_PROPERTY(QString keysPath READ keys_path CONSTANT)
@@ -45,6 +46,7 @@ class Bridge : public QObject {
     Q_PROPERTY(QString presetDir READ preset_dir CONSTANT)
     Q_PROPERTY(bool uiVisible READ ui_visible NOTIFY uiChanged)
     Q_PROPERTY(bool showSettings READ show_settings WRITE set_show_settings NOTIFY uiChanged)
+    Q_PROPERTY(bool showSubtitles READ show_subtitles WRITE set_show_subtitles NOTIFY uiChanged)
     Q_PROPERTY(bool showStats READ show_stats WRITE set_show_stats NOTIFY uiChanged)
     Q_PROPERTY(bool showHelp READ show_help WRITE set_show_help NOTIFY uiChanged)
     Q_PROPERTY(bool fullscreen READ fullscreen NOTIFY uiChanged)
@@ -88,11 +90,20 @@ public:
     Q_INVOKABLE void deletePreset(const QString& name);
     Q_INVOKABLE bool validPresetName(const QString& name) const;
     Q_INVOKABLE QString clockText(double seconds) const;
+    // Subtitles (0.11)
+    Q_INVOKABLE void selectSubtitle(int id);  // -1: off
+    Q_INVOKABLE void loadSubtitle(const QUrl& file);
+    Q_INVOKABLE void openSubtitleDialog() { emit openSubtitleRequested(); }
+    Q_INVOKABLE void setSubtitleStyle(const QString& key, const QVariant& value);
+    Q_INVOKABLE void resetSubtitleLook();
+    Q_INVOKABLE void setSubtitleLanguages(const QString& languages);  // "en, bn"
+    Q_INVOKABLE QStringList subtitleFonts();  // installed font families (read once)
 
     QVariantMap state() const { return state_; }
     QVariantMap settings() const { return settings_; }
     QVariantList layers() const { return layers_; }
     QVariantMap controls() const { return controls_; }
+    QVariantMap subtitles() const { return subtitles_; }
     QVariantMap caps() const { return caps_; }
     QVariantList key_list() const;
     QString keys_path() const;
@@ -101,6 +112,8 @@ public:
     bool ui_visible() const { return ui_visible_; }
     bool show_settings() const { return show_settings_; }
     bool show_stats() const { return show_stats_; }
+    bool show_subtitles() const { return show_subtitles_; }
+    void set_show_subtitles(bool v);
     bool show_help() const { return show_help_; }
     bool fullscreen() const { return fullscreen_; }
     void set_show_settings(bool v);
@@ -111,6 +124,8 @@ signals:
     void stateChanged();
     void settingsChanged();  // only when a setting or layer changed
     void controlsChanged();
+    void subtitlesChanged();
+    void openSubtitleRequested();
     void presetsChanged();
     void uiChanged();
     void notice(const QString& text);
@@ -126,6 +141,7 @@ private:
         bool muted = false;
         double audio_delay = 0;
         float split = 0.5f;
+        nitid::SubtitleStyle subs;
     };
     struct Command {
         uint64_t seq = 0;
@@ -138,7 +154,8 @@ private:
     void edit_settings(std::function<void(nitid::Settings&)> f);  // a settings change, applied on the render thread
     void take_snapshot();                          // render thread
     void update_properties();                      // GUI thread, from the latest snapshot
-    void edited(bool settings, bool controls);     // GUI thread: the copy changed; QML hears it once per event pass
+    void edited(bool settings, bool controls, bool subs = false);  // GUI thread: the copy changed; QML hears it once per event pass
+    void edit_subtitles(std::function<void(nitid::SubtitleStyle&)> f);  // a subtitle style change
     void flush_edits();                            // GUI thread: settings / controls properties from the copy
     void fit_window(const nitid::SourceInfo& src); // GUI thread, first file only
 
@@ -155,14 +172,19 @@ private:
     uint64_t posted_seq_ = 0;   // the last command queued (GUI thread writes, under mutex_)
     uint64_t applied_seq_ = 0;  // the last command run (render thread)
     Edited gui_;                // the GUI thread's copy of what the user edits
-    bool settings_dirty_ = false, controls_dirty_ = false, flush_pending_ = false;
+    bool settings_dirty_ = false, controls_dirty_ = false, subs_dirty_ = false, flush_pending_ = false;
+    std::vector<nitid::SubtitleTrack> sub_tracks_;  // from the latest snapshot
+    int sub_selected_ = -1;
+    std::vector<std::string> sub_langs_;
+    QStringList fonts_;
     QTimer timer_;
     std::atomic<bool> quitting_{false};
     std::atomic<bool> ui_visible_atomic_{true};  // read by the capture hook on the render thread
 
-    QVariantMap state_, settings_, controls_, caps_;
+    QVariantMap state_, settings_, controls_, subtitles_, caps_;
     QVariantList layers_;
     QStringList presets_;
+    bool show_subtitles_ = false;
     bool ui_visible_ = true, show_settings_ = false, show_stats_ = false, show_help_ = false, fullscreen_ = false;
     bool shaped_ = false;
 };

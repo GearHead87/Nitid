@@ -8,6 +8,9 @@ The Linux release tarball includes, or is built with, the following software. Th
 | [FFmpeg](https://ffmpeg.org) (libavformat, libavcodec, libavutil, libswscale, libswresample) | 9.1 | LGPL 2.1 or later | Bundled as unmodified shared libraries in `lib/`, built with `--disable-gpl --disable-nonfree` (decoding with NVDEC; encoding only with NVENC, which FFmpeg opens from the NVIDIA driver at run time) |
 | [SDL](https://libsdl.org) | 3.4.20 | zlib | Bundled as a shared library in `lib/` |
 | [Qt](https://www.qt.io) (Core, Gui, DBus, Qml, Quick, Quick Controls, Quick Dialogs, Quick Layouts, Wayland client, xcb platform) | 6.12.1 | LGPL 3.0 (`licenses/Qt/`; the third-party code Qt bundles, e.g. HarfBuzz, PCRE2, under their own licenses in the same folders) | Bundled as unmodified shared libraries in `lib/`, its plugins and QML modules in `lib/qt6/`; used by `nitid-qt` |
+| [libass](https://github.com/libass/libass) | 0.17.4 | ISC | Bundled as a shared library in `lib/`: draws text subtitles (0.11) |
+| [FriBidi](https://github.com/fribidi/fribidi) | 1.0.16 | LGPL 2.1 or later | Bundled as an unmodified shared library in `lib/` (libass's right-to-left text) |
+| [HarfBuzz](https://github.com/harfbuzz/harfbuzz) | 11.2.1 | MIT ("Old MIT") | Bundled as a shared library in `lib/` (libass's text shaping) |
 | [Dear ImGui](https://github.com/ocornut/imgui) | 1.93.0 | MIT | Compiled into `nitid` (on-screen controls) |
 | [CLI11](https://github.com/CLIUtils/CLI11) | 2.7.2 | BSD 3-Clause | Header-only, compiled into the programs |
 | [nv-codec-headers](https://github.com/FFmpeg/nv-codec-headers) | 12.2.72.0 | MIT | Headers compiled into FFmpeg (loads NVIDIA's decoder from the driver) |

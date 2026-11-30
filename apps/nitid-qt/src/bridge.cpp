@@ -4,6 +4,7 @@
 #include "stats_text.hpp"
 
 #include <QGuiApplication>
+#include <QRegularExpression>
 #include <QQuickView>
 #include <QScreen>
 
@@ -26,6 +27,9 @@ struct Bridge::Snapshot {
     std::string audio, source_name, error, codec, decoder;
     uint32_t src_w = 0, src_h = 0;
     double src_fps = 0;
+    std::vector<nitid::SubtitleTrack> sub_tracks;
+    int sub_selected = -1;
+    std::vector<std::string> sub_langs;
     std::string camera_note;  // Player::camera_note()
     bool camera_pending = false;
     Edited edited;
@@ -59,6 +63,7 @@ bool is_app_action(Action a)
         case Action::ToggleUi:
         case Action::ToggleStatsPanel:
         case Action::ToggleSettingsPanel:
+        case Action::ToggleSubtitlePanel:
         case Action::ShowHelp:
         case Action::ToggleFullscreen: return true;
         default: return false;
@@ -90,6 +95,7 @@ Bridge::Bridge(nitid_app::AppOptions options, QObject* parent) : QObject(parent)
     ui_visible_atomic_ = ui_visible_;
     for (const auto& p : opts_.test_panels) {
         if (p == "settings") show_settings_ = true;
+        if (p == "subtitles") show_subtitles_ = true;
         if (p == "stats") show_stats_ = true;
         if (p == "help") show_help_ = true;
     }
@@ -131,7 +137,7 @@ nitid::Engine& Bridge::create_engine(const std::vector<std::string>& instance_ex
     take_snapshot();  // the QML starts with real values, not undefined ones
     update_properties();
     gui_ = snapshot_->edited;
-    settings_dirty_ = controls_dirty_ = true;
+    settings_dirty_ = controls_dirty_ = subs_dirty_ = true;
     flush_edits();
     return engine;
 }
@@ -217,6 +223,10 @@ void Bridge::take_snapshot()
     s->edited.audio_delay = e.audio_delay();
     s->edited.split = e.compare_split();
     s->edited.settings = player_->settings();
+    s->edited.subs = player_->subtitle_style();
+    s->sub_tracks = player_->subtitle_tracks();
+    s->sub_selected = player_->subtitle();
+    s->sub_langs = player_->subtitle_languages();
     s->seq = applied_seq_;
     s->stats = e.stats();
     std::lock_guard lock(mutex_);
@@ -243,9 +253,26 @@ void Bridge::update_properties()
         const Edited& e = s->edited;
         const bool settings = e.settings != gui_.settings;
         const bool controls = e.volume != gui_.volume || e.muted != gui_.muted || e.audio_delay != gui_.audio_delay || e.split != gui_.split;
-        if (settings || controls) {
+        const bool subs = !(e.subs == gui_.subs);
+        if (settings || controls || subs) {
             gui_ = e;
-            edited(settings, controls);
+            edited(settings, controls, subs);
+        }
+        if (s->sub_selected != sub_selected_ || s->sub_langs != sub_langs_) {
+            sub_selected_ = s->sub_selected;
+            sub_langs_ = s->sub_langs;
+            edited(false, false, true);
+        }
+    }
+    {
+        // The track list changes only when a file opens or a subtitle file is loaded.
+        bool same = s->sub_tracks.size() == sub_tracks_.size();
+        for (size_t i = 0; same && i < sub_tracks_.size(); ++i)
+            same = s->sub_tracks[i].id == sub_tracks_[i].id && s->sub_tracks[i].path == sub_tracks_[i].path &&
+                   s->sub_tracks[i].codec == sub_tracks_[i].codec;
+        if (!same) {
+            sub_tracks_ = s->sub_tracks;
+            edited(false, false, true);
         }
     }
     const nitid::Stats& st = s->stats;
@@ -348,11 +375,12 @@ void Bridge::update_properties()
     emit stateChanged();
 }
 
-void Bridge::edited(bool settings, bool controls)
+void Bridge::edited(bool settings, bool controls, bool subs)
 {
     settings_dirty_ |= settings;
     controls_dirty_ |= controls;
-    if (!flush_pending_ && (settings_dirty_ || controls_dirty_)) {
+    subs_dirty_ |= subs;
+    if (!flush_pending_ && (settings_dirty_ || controls_dirty_ || subs_dirty_)) {
         flush_pending_ = true;
         QMetaObject::invokeMethod(this, &Bridge::flush_edits, Qt::QueuedConnection);  // once for a burst of mouse moves
     }
@@ -365,6 +393,45 @@ void Bridge::flush_edits()
         controls_dirty_ = false;
         controls_ = {{"compareSplit", gui_.split}, {"volume", gui_.volume}, {"muted", gui_.muted}, {"audioDelayMs", gui_.audio_delay * 1000}};
         emit controlsChanged();
+    }
+    if (subs_dirty_) {
+        subs_dirty_ = false;
+        const nitid::SubtitleStyle& st = gui_.subs;
+        auto hex = [](uint32_t c) { return QString::fromStdString(std::format("{:08X}", c)); };
+        QVariantList tracks;
+        QString current = "Off";
+        for (const auto& t : sub_tracks_) {
+            const QString label = q(nitid::subtitle_track_label(t));
+            tracks.append(QVariantMap{{"id", t.id}, {"label", label}, {"bitmap", t.bitmap}});
+            if (t.id == sub_selected_) current = label;
+        }
+        QStringList encodings;
+        for (const auto& e : nitid::subtitle_encodings()) encodings << q(e);
+        std::string langs;
+        for (const auto& l : sub_langs_) langs += (langs.empty() ? "" : ", ") + l;
+        subtitles_ = {{"tracks", tracks},
+                      {"selected", sub_selected_},
+                      {"current", current},
+                      {"languages", q(langs)},
+                      {"encodings", encodings},
+                      {"visible", st.visible},
+                      {"delayMs", std::round(st.delay_s * 1000)},
+                      {"font", q(st.font)},
+                      {"size", st.size},
+                      {"bold", st.bold},
+                      {"colour", hex(st.colour)},
+                      {"outlineColour", hex(st.outline_colour)},
+                      {"outline", st.outline},
+                      {"shadow", st.shadow},
+                      {"shadowColour", hex(st.shadow_colour)},
+                      {"background", st.background},
+                      {"backgroundColour", hex(st.background_colour)},
+                      {"position", st.position},
+                      {"useBlackBars", st.use_black_bars},
+                      {"ownStyleForAss", st.own_style_for_ass},
+                      {"encoding", q(st.encoding)},
+                      {"burnIn", st.burn_in}};
+        emit subtitlesChanged();
     }
     if (!settings_dirty_) return;
     settings_dirty_ = false;
@@ -425,6 +492,7 @@ void Bridge::app_action(Action a)
             break;
         case Action::ToggleStatsPanel: show_stats_ = !show_stats_; break;
         case Action::ToggleSettingsPanel: show_settings_ = !show_settings_; break;
+        case Action::ToggleSubtitlePanel: show_subtitles_ = !show_subtitles_; break;
         case Action::ShowHelp: show_help_ = !show_help_; break;
         case Action::ToggleFullscreen:
             fullscreen_ = !fullscreen_;
@@ -512,7 +580,93 @@ void Bridge::setCompareSplit(double v)
 void Bridge::openFile(const QUrl& file)
 {
     const std::string path = (file.isLocalFile() ? file.toLocalFile() : file.toString()).toStdString();
-    if (!path.empty()) post([path](Player& p) { p.open_file(path); });
+    if (path.empty()) return;
+    // A subtitle file (dropped on the window) goes with the video playing; anything else opens as a video.
+    post([path](Player& p) {
+        if (Player::is_subtitle_file(path) && p.has_source()) p.load_subtitle(path);
+        else p.open_file(path);
+    });
+}
+
+void Bridge::selectSubtitle(int id)
+{
+    sub_selected_ = id;
+    edited(false, false, true);
+    post([id](Player& p) { p.select_subtitle(id); });
+}
+
+void Bridge::loadSubtitle(const QUrl& file)
+{
+    const std::string path = (file.isLocalFile() ? file.toLocalFile() : file.toString()).toStdString();
+    if (!path.empty()) post([path](Player& p) { p.load_subtitle(path); });
+}
+
+void Bridge::edit_subtitles(std::function<void(nitid::SubtitleStyle&)> f)
+{
+    // As edit_settings: the GUI's copy at once, the same edit on the player's style (keys may have changed it).
+    const nitid::SubtitleStyle before = gui_.subs;
+    f(gui_.subs);
+    if (!(before == gui_.subs)) edited(false, false, true);
+    post([f = std::move(f)](Player& p) {
+        nitid::SubtitleStyle s = p.subtitle_style();
+        f(s);
+        p.set_subtitle_style(s);
+    });
+}
+
+void Bridge::setSubtitleStyle(const QString& key, const QVariant& value)
+{
+    const std::string k = key.toStdString();
+    const QVariant v = value;
+    edit_subtitles([k, v](nitid::SubtitleStyle& s) {
+        auto col = [&](uint32_t& c) {
+            bool ok = false;
+            const uint32_t x = v.toString().remove('#').toUInt(&ok, 16);
+            if (ok) c = x;
+        };
+        if (k == "visible") s.visible = v.toBool();
+        else if (k == "delayMs") s.delay_s = std::round(v.toDouble()) / 1000;
+        else if (k == "font") s.font = v.toString().toStdString();
+        else if (k == "size") s.size = std::clamp(std::round(v.toDouble()), 8.0, 200.0);
+        else if (k == "bold") s.bold = v.toBool();
+        else if (k == "colour") col(s.colour);
+        else if (k == "outlineColour") col(s.outline_colour);
+        else if (k == "outline") s.outline = std::clamp(std::round(v.toDouble() * 2) / 2, 0.0, 20.0);
+        else if (k == "shadow") s.shadow = std::clamp(std::round(v.toDouble() * 2) / 2, 0.0, 20.0);
+        else if (k == "shadowColour") col(s.shadow_colour);
+        else if (k == "background") s.background = v.toBool();
+        else if (k == "backgroundColour") col(s.background_colour);
+        else if (k == "position") s.position = std::clamp(std::round(v.toDouble()), 0.0, 90.0);
+        else if (k == "useBlackBars") s.use_black_bars = v.toBool();
+        else if (k == "ownStyleForAss") s.own_style_for_ass = v.toBool();
+        else if (k == "encoding") s.encoding = v.toString().toStdString();
+        else if (k == "burnIn") s.burn_in = v.toBool();
+    });
+}
+
+void Bridge::resetSubtitleLook()
+{
+    edit_subtitles([](nitid::SubtitleStyle& s) {
+        nitid::SubtitleStyle d;
+        d.visible = s.visible, d.delay_s = s.delay_s, d.encoding = s.encoding, d.burn_in = s.burn_in;
+        s = d;
+    });
+}
+
+void Bridge::setSubtitleLanguages(const QString& text)
+{
+    std::vector<std::string> langs;
+    for (const QString& l : text.split(QRegularExpression("[,\\s]+"), Qt::SkipEmptyParts)) langs.push_back(l.toStdString());
+    sub_langs_ = langs;
+    edited(false, false, true);
+    post([langs](Player& p) { p.set_subtitle_languages(langs); });
+}
+
+QStringList Bridge::subtitleFonts()
+{
+    if (fonts_.isEmpty())
+        for (const auto& f : nitid::font_families()) fonts_ << q(f);
+    return fonts_;
 }
 
 void Bridge::setLut(const QUrl& file)
@@ -713,6 +867,10 @@ QString Bridge::preset_dir() const { return q(nitid::preset_dir()); }
 void Bridge::set_show_settings(bool v)
 {
     if (v != show_settings_) show_settings_ = v, emit uiChanged();
+}
+void Bridge::set_show_subtitles(bool v)
+{
+    if (v != show_subtitles_) show_subtitles_ = v, emit uiChanged();
 }
 void Bridge::set_show_stats(bool v)
 {

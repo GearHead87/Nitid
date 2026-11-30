@@ -101,6 +101,12 @@ Rectangle {
             tip: "Capture another screen or window (W): the desktop's dialog asks again"
             onClicked: nitid.act("capture-screen")
         }
+        Btn {
+            visible: !bar.st.live
+            text: "Subtitles"; highlighted: nitid.showSubtitles
+            tip: "T: subtitle tracks, files, timing and look" + (nitid.subtitles.selected >= 0 ? "\nShowing: " + nitid.subtitles.current : "")
+            onClicked: nitid.showSubtitles = !nitid.showSubtitles
+        }
         Btn { text: "Settings"; highlighted: nitid.showSettings; tip: "P"; onClicked: nitid.showSettings = !nitid.showSettings }
         Btn { text: "Stats"; highlighted: nitid.showStats; tip: "I"; onClicked: nitid.showStats = !nitid.showStats }
         Btn { text: "?"; highlighted: nitid.showHelp; tip: "F1: the keys"; onClicked: nitid.showHelp = !nitid.showHelp }

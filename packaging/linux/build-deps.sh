@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the libraries a Nitid release bundles, from source, into $DEPS_PREFIX:
-#   FFmpeg (LGPL, shared, NVDEC on, decoding plus NVENC encoding and the MKV / MP4 / MOV muxers), SDL3, Qt (LGPL,
+#   FFmpeg (LGPL, shared, NVDEC on, decoding plus NVENC encoding and the MKV / MP4 / MOV muxers), SDL3, libass with
+#   FriBidi and HarfBuzz (subtitles), Qt (LGPL,
 #   for nitid-qt: Gui, Qml, Quick, Quick Controls, Wayland and xcb, Vulkan, no OpenGL), plus build-only
 #   nv-codec-headers and CLI11.
 # Distros ship different FFmpeg versions, so a release that linked the system FFmpeg would only run on one
@@ -64,15 +65,41 @@ cmake -S "$work/src/CLI11-$CLI11_VERSION" -B "$work/cli11-build" -G Ninja -DCMAK
   -DCLI11_BUILD_TESTS=OFF -DCLI11_BUILD_EXAMPLES=OFF -DCLI11_BUILD_DOCS=OFF > /dev/null
 cmake --install "$work/cli11-build" > /dev/null
 
+# Subtitles: FriBidi, HarfBuzz (no GLib / ICU / Cairo; FreeType from the host), libass (fontconfig from the host).
+echo ">> FriBidi $FRIBIDI_VERSION"
+fetch "https://github.com/fribidi/fribidi/releases/download/v$FRIBIDI_VERSION/fribidi-$FRIBIDI_VERSION.tar.xz" "$FRIBIDI_SHA256"
+PKG_CONFIG_PATH="$prefix/lib/pkgconfig" meson setup "$work/fribidi-build" "$work/src/fribidi-$FRIBIDI_VERSION" --prefix="$prefix" \
+  --libdir=lib --buildtype=release -Ddocs=false -Dbin=false -Dtests=false > "$work/fribidi-configure.log"
+ninja -C "$work/fribidi-build" install > /dev/null
+echo ">> HarfBuzz $HARFBUZZ_VERSION"
+fetch "https://github.com/harfbuzz/harfbuzz/releases/download/$HARFBUZZ_VERSION/harfbuzz-$HARFBUZZ_VERSION.tar.xz" "$HARFBUZZ_SHA256"
+PKG_CONFIG_PATH="$prefix/lib/pkgconfig" meson setup "$work/hb-build" "$work/src/harfbuzz-$HARFBUZZ_VERSION" --prefix="$prefix" \
+  --libdir=lib --buildtype=release -Dglib=disabled -Dgobject=disabled -Dcairo=disabled -Dicu=disabled -Dfreetype=enabled \
+  -Dchafa=disabled -Dtests=disabled -Ddocs=disabled -Dutilities=disabled -Dintrospection=disabled -Dbenchmark=disabled \
+  > "$work/harfbuzz-configure.log"
+ninja -C "$work/hb-build" install > /dev/null
+echo ">> libass $LIBASS_VERSION"
+fetch "https://github.com/libass/libass/releases/download/$LIBASS_VERSION/libass-$LIBASS_VERSION.tar.xz" "$LIBASS_SHA256"
+(
+  cd "$work/src/libass-$LIBASS_VERSION"
+  PKG_CONFIG_PATH="$prefix/lib/pkgconfig" ./configure --prefix="$prefix" --libdir="$prefix/lib" --enable-shared --disable-static \
+    --disable-asm --disable-libunibreak --enable-fontconfig --disable-require-system-font-provider > "$work/libass-configure.log"
+  make -j"$jobs" > /dev/null
+  make install > /dev/null
+)
+
 # License texts shipped in the tarball (share/doc/nitid/licenses).
 lic="$prefix/share/licenses"
-mkdir -p "$lic/FFmpeg" "$lic/SDL3" "$lic/CLI11" "$lic/nv-codec-headers"
+mkdir -p "$lic/FFmpeg" "$lic/SDL3" "$lic/CLI11" "$lic/nv-codec-headers" "$lic/libass" "$lic/FriBidi" "$lic/HarfBuzz"
+cp "$work/src/libass-$LIBASS_VERSION/COPYING" "$lic/libass/"
+cp "$work/src/fribidi-$FRIBIDI_VERSION/COPYING" "$lic/FriBidi/"
+cp "$work/src/harfbuzz-$HARFBUZZ_VERSION/COPYING" "$lic/HarfBuzz/"
 cp "$work/src/ffmpeg-$FFMPEG_VERSION/"{LICENSE.md,COPYING.LGPLv2.1} "$lic/FFmpeg/"
 cp "$work/src/SDL3-$SDL3_VERSION/LICENSE.txt" "$lic/SDL3/"
 cp "$work/src/CLI11-$CLI11_VERSION/LICENSE" "$lic/CLI11/"
 sed -n '1,26p' "$work/src/nv-codec-headers-$NV_CODEC_HEADERS_VERSION/include/ffnvcodec/dynlink_loader.h" > "$lic/nv-codec-headers/LICENSE-header.txt"
 
-rm -rf "$work/sdl-build" "$work/cli11-build" "$work/src"/*/   # keep the downloads, drop build trees
+rm -rf "$work/sdl-build" "$work/cli11-build" "$work/fribidi-build" "$work/hb-build" "$work/src"/*/   # keep the downloads, drop build trees
 rm -f "$prefix"/.nitid-deps-*
 touch "$stamp"
 }
