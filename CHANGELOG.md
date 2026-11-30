@@ -8,6 +8,8 @@ release workflow puts that section at the top of the GitHub release, followed by
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-11-30
+
 ### Added
 
 - **Playback speed** for video files in `nitid` and `nitid-qt`: 0.25×, 0.5×, 0.75×, 1×, 1.25×, 1.5×, 1.75×, 2×,
@@ -457,7 +459,8 @@ display, on Linux. Test results: [tests/v0.1](https://github.com/GearHead87/Niti
 - No audio, no seeking, no on-screen menu and no HDR output yet.
 - Needs an NVIDIA RTX GPU; frame generation needs RTX 40 or 50.
 
-[Unreleased]: https://github.com/GearHead87/Nitid/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/GearHead87/Nitid/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/GearHead87/Nitid/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/GearHead87/Nitid/compare/v0.10.2...v0.11.0
 [0.10.2]: https://github.com/GearHead87/Nitid/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/GearHead87/Nitid/compare/v0.10.0...v0.10.1

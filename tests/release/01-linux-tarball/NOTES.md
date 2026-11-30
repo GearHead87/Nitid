@@ -203,6 +203,25 @@ bundled.
   and the camera" in `player_ui.cpp`. `camera_setup.*` and the camera code didn't change, so the password prompt
   test wasn't needed.
 
+## 0.12.0 (2026-12-01)
+
+[output-2026-12-01-v0.12.0.md](output-2026-12-01-v0.12.0.md) (`--no-build`; the tarball was built just before with
+`packaging/linux/docker-build.sh`, 39 MB). New: playback speed; SoundTouch 2.4.1 is bundled.
+- **Same as 0.11.0:**
+  - identical frames to the developer build in all seven jobs (the same 14 hashes);
+  - the subtitle picture bit for bit the developer build's;
+  - nitid-qt's picture bit for bit the tarball nitid's, with no Qt warnings.
+- **Host libraries:** the same list. The dependency check now also allows glibc's `libmvec.so.1`, which SoundTouch
+  (built with `-Ofast`) uses and which every x86_64 glibc has.
+- **Camera setup:** unchanged since v0.11.0, so no password test was needed. The camera row was skipped (no
+  device).
+- **Missed refreshes:** the live-input row had 38 and the recording row 96 in this run. Repeated on the tarball: live
+  0 / 0 / 1.
+  - The recording row, interleaved with the published 0.11.0, five runs each: 0.11.0 had 3 / 0 / 0 / 0 / 110 and
+    0.12.0 had 0 / 0 / 0 / 8 / 81.
+  - Both versions show the same occasional bursts on this desktop, so it isn't a regression. At 1× the speed code
+    is not in the way: the clock multiplies by 1, and the sound skips SoundTouch.
+
 ## Findings
 
 - **The DLSS runtime comes from NVIDIA's GitHub SDK repository** (raw files at a pinned tag, SHA-256 checked by
