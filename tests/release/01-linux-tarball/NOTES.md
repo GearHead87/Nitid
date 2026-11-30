@@ -174,6 +174,17 @@ Found while building: Ubuntu 24.04's Vulkan headers only know the old name of th
   password; nitid-qt with Cancel: "not set up (the password prompt was cancelled, ...)"; 0 missed refreshes while the
   prompt was open ([output](../../v0.10/03-camera-setup/output-2026-11-30.md)).
 
+## The camera in release tests (from 2026-11-30): automatic, nobody waits
+
+- **No sudo, no password window:** the release test never asks for either.
+- **The camera row:** it runs on a "Nitid Camera" device if one is loaded (any number), and is skipped otherwise.
+- **The password window test** (tests/v0.10/03, needs a person) runs only when the release changes the camera
+  setup. The release test prints whether it changed since the last tag:
+  - any change in `camera_setup.*`;
+  - camera lines in the player, the apps' camera buttons, or `v4l2_camera.cpp`.
+- **Checked on old releases:** it said "changed" for 0.10.2 (against v0.10.1) and "unchanged" for 0.10.1 (against
+  v0.10.0).
+
 ## Findings
 
 - **The DLSS runtime comes from NVIDIA's GitHub SDK repository** (raw files at a pinned tag, SHA-256 checked by

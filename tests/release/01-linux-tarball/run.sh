@@ -109,12 +109,34 @@ echo "== sintel_trailer-1080p.mp4 --record (0.8+: NVENC recording of the picture
 timeout 60 "$app/bin/nitid" "$media/sintel_trailer-1080p.mp4" --start 14 --record "$tmp/rec.mkv" --quit-after 6 --volume 0.2 2>&1 \
   | grep -E '^Recording|^(Display|FrameGen):' | sed "s|$tmp|\$TMP|g" || true
 echo "  file: $(ffprobe -v error -select_streams v:0 -count_packets -show_entries stream=codec_name,width,height,nb_read_packets -of csv=p=0 "$tmp/rec.mkv"), sound $(ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of csv=p=0 "$tmp/rec.mkv")"
-if [ -e /dev/video42 ]; then
-  echo "== nitid-cli camera (0.8+: virtual camera, v4l2loopback /dev/video42), read by ffmpeg"
-  "$app/bin/nitid-cli" camera "$media/sintel_trailer-1080p.mp4" --device /dev/video42 --upscale off --seconds 6 >"$tmp/cam.log" 2>&1 &
-  sleep 2.5; ffmpeg -v error -y -f v4l2 -i /dev/video42 -t 2 -c:v ffv1 "$tmp/cam.mkv"; wait
-  grep -E '^(Camera|Sent)' "$tmp/cam.log"
+# The camera, without anyone at the computer: never sudo or a password prompt. It runs on a "Nitid Camera" device if
+# one exists (any number; from F10 earlier this boot or a manual modprobe), otherwise it is skipped. The prompt itself
+# (tests/v0.10/03, needs a person) only when the camera setup code changed since the last release.
+cam_dev=""
+for d in /sys/class/video4linux/video*; do
+  [ -e "$d" ] && [ "$(cat "$d/name")" = "Nitid Camera" ] && [ -w "/dev/$(basename "$d")" ] && { cam_dev=/dev/$(basename "$d"); break; }
+done
+if [ -n "$cam_dev" ]; then
+  echo "== nitid-cli camera (0.8+: virtual camera, v4l2loopback \"Nitid Camera\"), read by ffmpeg"
+  "$app/bin/nitid-cli" camera "$media/sintel_trailer-1080p.mp4" --device "$cam_dev" --upscale off --seconds 6 >"$tmp/cam.log" 2>&1 &
+  sleep 2.5; timeout 10 ffmpeg -v error -y -f v4l2 -i "$cam_dev" -t 2 -c:v ffv1 "$tmp/cam.mkv"; wait
+  grep -E '^(Camera|Sent)' "$tmp/cam.log" | sed "s|$cam_dev|\$CAMERA|g"
   echo "  the app read: $(ffprobe -v error -select_streams v:0 -count_packets -show_entries stream=width,height,pix_fmt,nb_read_packets -of csv=p=0 "$tmp/cam.mkv")"
+else
+  echo "== nitid-cli camera: skipped (no \"Nitid Camera\" device loaded; the release test never asks for a password)"
+fi
+last_tag=$(git -C "$root" describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)
+# The setup's own files (any change), and the camera lines of the player and the apps' camera buttons.
+cam_changed=$( { git -C "$root" diff --name-only "$last_tag" HEAD -- apps/core/src/camera_setup.cpp apps/core/src/camera_setup.hpp
+  git -C "$root" diff --name-only -G '[Cc]amera' "$last_tag" HEAD -- apps/core/src/player.cpp apps/core/src/player.hpp \
+    apps/nitid/src/ui/player_ui.cpp apps/nitid/src/app.cpp apps/nitid-qt/src/bridge.cpp apps/nitid-qt/qml/SettingsPanel.qml \
+    libnitid/src/output/v4l2_camera.cpp; } 2>/dev/null | sort -u | tr '\n' ' ')
+if [ -z "$last_tag" ]; then
+  echo "== camera setup (password prompt): no earlier tag to compare with"
+elif [ -z "$cam_changed" ]; then
+  echo "== camera setup (password prompt): unchanged since $last_tag, no prompt test needed"
+else
+  echo "== camera setup (password prompt): CHANGED since $last_tag ($cam_changed): run tests/v0.10/03-camera-setup (needs a person at the computer)"
 fi
 echo "== presets (0.8+): save with nitid-cli, start the player with it"
 "$app/bin/nitid-cli" presets save Rel --upscale fsr --frame-gen off --adjust contrast=1.1 2>&1 | sed "s|$tmp|\$TMP|g"
