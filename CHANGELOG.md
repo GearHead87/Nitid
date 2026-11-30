@@ -8,6 +8,10 @@ release workflow puts that section at the top of the GitHub release, followed by
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-11-30
+
+Fixes for `nitid-qt`. Test results: [tests/v0.10/02](https://github.com/GearHead87/Nitid/blob/main/tests/v0.10/02-nitid-qt-fullscreen/NOTES.md).
+
 ### Fixed
 - **`nitid-qt` froze after switching to fullscreen or back** (a GPU fault: after a resize Qt kept sampling the
   destroyed video image when the driver gave the new one the same handle; the device was lost and the picture
@@ -371,7 +375,8 @@ display, on Linux. Test results: [tests/v0.1](https://github.com/GearHead87/Niti
 - No audio, no seeking, no on-screen menu and no HDR output yet.
 - Needs an NVIDIA RTX GPU; frame generation needs RTX 40 or 50.
 
-[Unreleased]: https://github.com/GearHead87/Nitid/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/GearHead87/Nitid/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/GearHead87/Nitid/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/GearHead87/Nitid/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/GearHead87/Nitid/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/GearHead87/Nitid/compare/v0.7.0...v0.8.0

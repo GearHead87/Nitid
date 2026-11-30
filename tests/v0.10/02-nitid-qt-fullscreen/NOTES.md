@@ -8,7 +8,8 @@
     validation), no GPU faults, no Nitid validation messages, all 6 keys acted every time.
 - **Date:** 2026-11-30
 - **How to run:** `tests/v0.10/02-nitid-qt-fullscreen/run.sh [nitid-qt binary] [runs]` (opens windows; don't type)
-- **Full output:** [output-2026-11-30-fixed.md](output-2026-11-30-fixed.md),
+- **Full output:** [output-2026-11-30-v0.10.1.md](output-2026-11-30-v0.10.1.md) (the 0.10.1 tarball: 0 of 15 froze),
+  [output-2026-11-30-fixed.md](output-2026-11-30-fixed.md),
   [output-2026-11-30-v0.10.0.md](output-2026-11-30-v0.10.0.md) (the published tarball)
 
 ## The freeze

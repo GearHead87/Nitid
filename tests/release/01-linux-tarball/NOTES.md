@@ -145,6 +145,20 @@ Found while building: Ubuntu 24.04's Vulkan headers only know the old name of th
 - **Test script fixes:** the newest tarball in `out/` is now picked in version order (`0.9.0` sorted after `0.10.0`,
   so two runs tested the old tarball); `nitid-qt` added to the test.
 
+## 0.10.1 (2026-11-30)
+
+[output-2026-11-30-v0.10.1.md](output-2026-11-30-v0.10.1.md) (`--no-build`: the tarball was built just before with
+`packaging/linux/docker-build.sh`, 38 MB). `nitid-qt` fixes only (fullscreen freeze, control lag).
+- **Same as 0.10.0:** identical frames to the developer build in all seven jobs (the same 14 hashes as 0.10.0);
+  `nitid-qt`'s picture bit for bit the tarball `nitid`'s; two DLSS 5 layers while recording (HEVC 2048x1152 with AAC,
+  no helper left); no Qt warnings.
+- **Noisy desktop during the run:** missed refreshes were up in every row, `nitid`'s too (unchanged code), and the
+  `nitid-qt` playback row showed A/V −23 ms. Repeated three times right after: 165 fps, 0 missed refreshes, A/V
+  −2.0 / −2.3 / −2.2 ms.
+- **Camera row skipped:** v4l2loopback wasn't loaded (loading it needs sudo); the camera code didn't change.
+- **Fullscreen** (tests/v0.10/02 on this tarball, 5 runs per case): 0 of 15 froze, no GPU faults
+  ([output](../../v0.10/02-nitid-qt-fullscreen/output-2026-11-30-v0.10.1.md)).
+
 ## Findings
 
 - **The DLSS runtime comes from NVIDIA's GitHub SDK repository** (raw files at a pinned tag, SHA-256 checked by
