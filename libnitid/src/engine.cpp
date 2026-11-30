@@ -85,6 +85,7 @@ struct Engine::Impl {
     std::vector<SubtitleTrack> sub_tracks;             // the file's, then external ones
     std::vector<subs::ExternalSubtitles> sub_files;    // external: id = kExternalId + index
     std::shared_ptr<subs::Decoder> sub_decoder;        // the shown embedded track's (fed by the demuxer)
+    std::unique_ptr<subs::Backfill> sub_backfill;      // lines around a seek target, read again
     int sub_selected = -1;
     SubtitleStyle sub_style;
     // Burn-in (recordings, camera, export): the frame copied, the subtitles drawn over it on our own stream.
@@ -111,6 +112,15 @@ struct Engine::Impl {
         return burn_frame.ptr();
     }
 
+    // The embedded track's lines from 15 s before t to 5 s after (the demuxer jumped past them). Headless output waits
+    // for them (export: the first frames need them); a window keeps playing meanwhile.
+    void backfill_subtitles(double t)
+    {
+        if (!sub_decoder || sub_selected < 0 || sub_selected >= kExternalId || source_path.empty()) return;
+        sub_backfill = std::make_unique<subs::Backfill>(source_path, sub_selected, t - 15, t + 5, int(info.width), int(info.height));
+        if (!presenter) sub_backfill->wait();
+    }
+
     input::FfmpegFileSource* file_source()
     {
         return source && !capture ? static_cast<input::FfmpegFileSource*>(source.get()) : nullptr;
@@ -119,6 +129,7 @@ struct Engine::Impl {
     {
         if (auto* f = file_source()) f->stop_subtitles();
         sub_decoder.reset();
+        sub_backfill.reset();
         if (subs) subs->clear_track();
         sub_selected = -1;
         sub_tracks.clear();
@@ -134,6 +145,7 @@ struct Engine::Impl {
             std::vector<subs::TextEvent> text;
             std::vector<subs::BitmapEvent> bitmaps;
             sub_decoder->take(text, bitmaps);
+            if (sub_backfill && sub_backfill->take(text, bitmaps)) sub_backfill.reset();
             if (!text.empty() || !bitmaps.empty()) subs->add(std::move(text), std::move(bitmaps));
         }
         const pipeline::Rect r = pipeline::centre(pipeline::fit(picture, frame), frame);
@@ -616,6 +628,7 @@ void Engine::seek(double seconds)
     }
     m.position_s = seconds;
     m.headless_n = int64_t(std::llround(seconds * info.fps * std::max(1, m.effective_multiplier(false))));
+    m.backfill_subtitles(seconds);
 }
 
 double Engine::position() const noexcept { return impl_->position_s; }
@@ -673,8 +686,7 @@ void Engine::select_subtitle(int id)
     m.sub_decoder = d;
     m.subs->set_track(d->format(), int(info.width), int(info.height));
     m.sub_selected = id;
-    // The demuxer has read past the lines around now: read them again from here (not while recording: a seek ends it).
-    if (!(m.presenter && (m.recorder || m.record_pending))) seek(m.position_s);
+    m.backfill_subtitles(m.position_s);  // the demuxer has read past the lines around now
 }
 
 int Engine::subtitle() const noexcept { return impl_->sub_selected; }

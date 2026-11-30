@@ -8,6 +8,45 @@ release workflow puts that section at the top of the GitHub release, followed by
 
 ## [Unreleased]
 
+### Added
+
+- **Subtitles** in `nitid` and `nitid-qt`.
+  - **The video's own tracks:** SRT, ASS / SSA (with their styles, effects and the fonts the file carries), WebVTT,
+    MP4 text, and picture subtitles (Blu-ray PGS, DVD VobSub, DVB).
+  - **External files:** `.srt .ass .ssa .vtt .sub .sup .idx`, from "Load file…", by dropping one on the window, or
+    with `--sub FILE`.
+    - **Found by themselves** when their name starts like the video's (`Movie.srt`, `Movie.en.srt`), or when they
+      are in a `Subs` / `Subtitles` folder beside it.
+    - **Text encoding:** UTF-8 and UTF-16 are recognised; older files can be read in a chosen encoding (Windows-1252,
+      -1256, ISO-8859-x, Shift-JIS, GB18030 …). Changing it reads the file shown again.
+  - **Drawn sharp and steady:** at the window's own resolution after upscaling and frame generation, so the text is
+    never scaled or warped and every generated frame shows it.
+  - **Subtitles button and panel** beside Settings (`T`):
+    - track (Off, the video's tracks, loaded files) and show / hide;
+    - delay, with −100 / +100 ms buttons;
+    - font (your installed fonts), size, bold, colour;
+    - outline, shadow, or a background box, each with its colour;
+    - height from the bottom, optionally in the black bars;
+    - for ASS / SSA: the file's own look, or yours;
+    - encoding, and preferred languages.
+  - **Which track opens:** your preferred languages first (the file's default track among them first), else
+    forced subtitles, else the file's default track, else a subtitle file found beside the video.
+    `--sub-track off | N | LANG` and `--sub-lang en,bn` choose on the command line.
+  - **Keys:** `J` next track (and off), `Y` show / hide, `-` / `=` 100 ms earlier / later, `T` the panel (all in
+    keys.conf).
+  - **Saved:** the look, delay and languages are kept in `~/.config/nitid/subtitles.conf`. `--sub-style KEY=VALUE`
+    and `--sub-delay MS` change them for one run.
+  - **Burnt in (optional):** "In recordings and the camera" draws them into recordings (F9) and the virtual camera
+    (F10).
+  - **Export:** `nitid-cli export --sub FILE` or `--sub-track N|LANG` burns them into the video.
+  - **Bundled:** libass 0.17.4 with FriBidi and HarfBuzz, in the tarball (fonts come from the system's fontconfig).
+  - Test: [tests/v0.11/01-subtitles](tests/v0.11/01-subtitles/NOTES.md).
+
+### Changed
+
+- **CI:** the dependency cache now starts from the last one when the build script changes, so Qt (about 40
+  minutes) is rebuilt only when Qt itself changes.
+
 ## [0.10.2] - 2026-11-30
 
 ### Added

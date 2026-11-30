@@ -8,7 +8,8 @@ AI upscaling and AI frame generation for video and screen capture on Linux, with
 Video Super Resolution and Video Frame Generation, and NVIDIA DLSS upscaling and frame generation up to 6x),
 paced to your display's refresh rate. Optional: DLSS 5 neural rendering through Proton, up to 4 layers with their own controls.
 Export and record the result with NVENC, use it as a virtual webcam, adjust the picture (sharpening, FXAA, colour,
-3D LUTs), and keep your settings as presets. Two players with the same features: `nitid` (a light on-screen
+3D LUTs), show subtitles (the video's own tracks or SRT / ASS / WebVTT / PGS files, drawn sharp at your display's
+resolution after upscaling and frame generation), and keep your settings as presets. Two players with the same features: `nitid` (a light on-screen
 overlay) and `nitid-qt` (a desktop-style Qt Quick interface); plus `nitid-cli` for export, the virtual camera and
 benchmarks.
 
@@ -23,7 +24,8 @@ benchmarks.
 3. `bin/nitid-cli info` shows what Nitid sees; `bin/nitid video.mp4` plays a video; `bin/nitid --capture-screen`
    enhances a screen or window.
 4. Save the result: `bin/nitid-cli export video.mp4 -o out.mkv --upscale ultra --size 3840x2160`, or press F9 while
-   playing. As a webcam: F10 or `bin/nitid --camera` (needs v4l2loopback installed; if it isn't loaded, your desktop asks for
+   playing. Subtitles: `T` (or the Subtitles button) opens their panel; `J` changes the track; drop a subtitle file
+   on the window, or `bin/nitid video.mkv --sub video.srt`. As a webcam: F10 or `bin/nitid --camera` (needs v4l2loopback installed; if it isn't loaded, your desktop asks for
    your password to load it).
 
 Needs an NVIDIA RTX GPU (frame generation: RTX 40/50) with the proprietary driver, the Vulkan loader, and

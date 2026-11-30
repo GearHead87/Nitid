@@ -142,8 +142,8 @@ public:
     // Throws nitid::Error with the reason (not a subtitle file, wrong encoding ...). The same file again is read again
     // (after changing the encoding) and keeps its id.
     int load_subtitle_file(const std::string& path);
-    // Shows a track (-1: none). Choosing one of the file's tracks while playing jumps back to the current moment, so
-    // the line on screen shows at once (not while recording: that would end the recording).
+    // Shows a track (-1: none). One of the file's own tracks: the lines around now (and, after a seek, around the new
+    // position) are read again in the background, so a line that began earlier shows at once.
     void select_subtitle(int id);
     int subtitle() const noexcept;  // the track shown, -1: none
     // How subtitles look (and their delay). Window output draws them over the picture after upscaling and frame

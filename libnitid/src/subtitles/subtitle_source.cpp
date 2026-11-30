@@ -270,6 +270,59 @@ void Decoder::take(std::vector<TextEvent>& text, std::vector<BitmapEvent>& bitma
     bitmaps_.clear();
 }
 
+Backfill::Backfill(const std::string& path, int stream, double from_s, double to_s, int video_w, int video_h)
+{
+    thread_ = std::thread([=, this] {
+        AVFormatContext* fmt = nullptr;
+        if (avformat_open_input(&fmt, path.c_str(), nullptr, nullptr) < 0) {
+            done_ = true;
+            return;
+        }
+        try {
+            if (stream < 0 || stream >= int(fmt->nb_streams)) throw Error("no such stream");
+            AVStream* st = fmt->streams[stream];
+            Decoder dec(st->codecpar, st->time_base, video_w, video_h);
+            av_seek_frame(fmt, -1, int64_t(std::max(0.0, from_s) * AV_TIME_BASE), AVSEEK_FLAG_BACKWARD);
+            AVPacket* pkt = av_packet_alloc();
+            // Every stream's packets come by (interleaved by time): stop at the first one past to_s.
+            while (!stop_ && av_read_frame(fmt, pkt) >= 0) {
+                const AVStream* ps = fmt->streams[pkt->stream_index];
+                const double t = pkt->pts != AV_NOPTS_VALUE ? pkt->pts * av_q2d(ps->time_base) : -1;
+                if (pkt->stream_index == stream) dec.decode(pkt);
+                av_packet_unref(pkt);
+                if (t > to_s) break;
+            }
+            av_packet_free(&pkt);
+            dec.take(text_, bitmaps_);
+        } catch (const std::exception& e) {
+            log::debug("subtitles: reading back failed: {}", e.what());
+        }
+        avformat_close_input(&fmt);
+        done_ = true;
+    });
+}
+
+Backfill::~Backfill()
+{
+    stop_ = true;
+    if (thread_.joinable()) thread_.join();
+}
+
+void Backfill::wait()
+{
+    if (thread_.joinable()) thread_.join();
+}
+
+bool Backfill::take(std::vector<TextEvent>& text, std::vector<BitmapEvent>& bitmaps)
+{
+    if (!done_ || taken_) return false;
+    if (thread_.joinable()) thread_.join();
+    taken_ = true;
+    for (auto& t : text_) text.push_back(std::move(t));
+    for (auto& b : bitmaps_) bitmaps.push_back(std::move(b));
+    return true;
+}
+
 ExternalSubtitles load_external(const std::string& path, const std::string& encoding, int video_w, int video_h)
 {
     const fs::path p(path);

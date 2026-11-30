@@ -10,8 +10,10 @@
 // picture formats (PGS, VobSub, DVB) as RGBA rectangles on the subtitle's canvas.
 #include <nitid/subtitles.hpp>
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
+#include <thread>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -74,6 +76,27 @@ private:
     std::unique_ptr<Ffmpeg> ff_;
     TrackFormat format_;
     std::mutex mutex_;
+    std::vector<TextEvent> text_;
+    std::vector<BitmapEvent> bitmaps_;
+};
+
+// After a seek (or choosing a track while playing), the video's demuxer starts at a keyframe, past lines that began
+// earlier and are still on screen. Backfill reads that stream again on its own thread, from `from_s` to `to_s`, with
+// its own demuxer and decoder (the renderer skips lines it already has).
+class Backfill {
+public:
+    Backfill(const std::string& path, int stream, double from_s, double to_s, int video_w, int video_h);
+    ~Backfill();  // stops the thread
+    Backfill(const Backfill&) = delete;
+    Backfill& operator=(const Backfill&) = delete;
+    void wait();  // until it has read everything
+    // When finished: its events (once). False while still reading.
+    bool take(std::vector<TextEvent>& text, std::vector<BitmapEvent>& bitmaps);
+
+private:
+    std::thread thread_;
+    std::atomic<bool> stop_{false}, done_{false};
+    bool taken_ = false;
     std::vector<TextEvent> text_;
     std::vector<BitmapEvent> bitmaps_;
 };
