@@ -54,9 +54,18 @@ std::string frame_gen_text(const nitid::Settings& s, const nitid::Stats& st)
 
 std::string window_title(const nitid::SourceInfo& src, const nitid::Settings& s, const nitid::Stats& st, bool paused)
 {
-    return std::format("Nitid - {}{} | {}x{} -> {}x{} | {}{} | {} | {:.0f} fps", paused ? "[paused] " : "", src.name,
+    return std::format("Nitid - {}{}{} | {}x{} -> {}x{} | {}{} | {} | {:.0f} fps", paused ? "[paused] " : "",
+                       st.speed != 1 ? std::format("[{}] ", nitid_app::speed_text(st.speed)) : "", src.name,
                        st.source_width, st.source_height, st.work_width, st.work_height, upscaler_text(s, st),
                        enhance_text(s, st) + adjust_text(s, st), frame_gen_text(s, st), st.output_fps);
+}
+
+std::string speed_text(double speed)
+{
+    std::string s = std::format("{:.2f}", speed);
+    while (s.back() == '0') s.pop_back();
+    if (s.back() == '.') s.pop_back();
+    return s + "x";
 }
 
 std::string audio_text(const nitid::Stats& st)

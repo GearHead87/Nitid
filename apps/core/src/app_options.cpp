@@ -58,6 +58,9 @@ int parse_app_options(int argc, char** argv, std::string_view app_name, AppOptio
     cli.add_option("--pipewire", o.pipewire, "Live input from a PipeWire video node (id, name or serial) instead of a file");
     cli.add_option("--start", o.start_s, "Start at this time in seconds");
     cli.add_flag("!--no-audio", o.open.audio, "Play without sound");
+    cli.add_option("--speed", o.speed, "Playback speed, 0.25 to 4 (the sound keeps its pitch); keys 8 / 9, Backspace = 1")
+        ->check(CLI::Range(0.25, 4.0))
+        ->capture_default_str();
     cli.add_option("--volume", o.volume, "Volume, 0 to 2 (1 = as recorded)")->check(CLI::Range(0.0, 2.0))->capture_default_str();
     cli.add_option("--audio-delay", o.audio_delay_ms, "Move the sound against the picture, in ms (+ = later)");
     cli.add_flag("--loop", o.open.loop, "Play again from the start at the end");

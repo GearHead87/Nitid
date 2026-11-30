@@ -82,6 +82,11 @@ public:
     void select_subtitle(int id);                 // -1: off
     bool load_subtitle(const std::string& path);  // an external file; shows it. false: error() says why (notice too)
     void cycle_subtitles();
+
+    // Playback speed (0.12): the steps the keys and the speed menu use, and changing it (with a notice).
+    static const std::vector<double>& speed_steps();
+    void set_speed(double speed);
+    void step_speed(int direction);  // -1 slower, +1 faster
     const nitid::SubtitleStyle& subtitle_style() const { return sub_style_; }
     void set_subtitle_style(const nitid::SubtitleStyle& s);
     const std::vector<std::string>& subtitle_languages() const { return sub_langs_; }

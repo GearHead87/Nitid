@@ -221,6 +221,7 @@ int App::run()
         if (ua.toggle_fullscreen) app_action(Action::ToggleFullscreen);
         if (ua.toggle_record) player_->toggle_record();
         if (ua.toggle_camera) player_->toggle_camera();
+        if (ua.set_speed > 0) player_->set_speed(ua.set_speed);
         if (ua.select_subtitle >= -1) player_->select_subtitle(ua.select_subtitle);
         if (ua.open_subtitle) show_open_dialog(FileKind::Subtitle);
         if (ua.subtitle_style_changed) player_->set_subtitle_style(ui_.subtitle_style());

@@ -55,6 +55,7 @@ struct Engine::Impl {
 
     Settings settings;
     bool paused = false;
+    double speed = 1;  // playback speed (files)
     double refresh_hz = 60;
     pipeline::DisplayClock clock;
     std::unique_ptr<pipeline::RenderAhead> ahead;  // window output: the pipeline runs on its own thread
@@ -437,6 +438,7 @@ SourceInfo Engine::open_file(const std::string& path, const OpenOptions& options
             m.audio->set_muted(m.muted);
             m.audio->set_delay(m.audio_delay);
             m.audio->set_paused(m.paused);
+            m.audio->set_speed(m.speed, 0);
             m.info.audio = m.audio->stats().description;
             m.info.has_audio = true;
         } else {
@@ -447,7 +449,7 @@ SourceInfo Engine::open_file(const std::string& path, const OpenOptions& options
     if (m.presenter) {
         m.ahead = std::make_unique<pipeline::RenderAhead>(*m.cuda, *m.pipe);
         m.ahead->configure(m.presenter->window_size(), m.settings);
-        m.ahead->start(0, m.info.fps / m.refresh_hz);
+        m.ahead->start(0, m.info.fps / m.refresh_hz * m.speed);
         m.waiting_first = true;
     }
     reset_stats();
@@ -545,6 +547,7 @@ Stats Engine::stats() const
         s.output_height = s.work_height;
     }
     s.position_s = m.position_s;
+    s.speed = m.capture ? 1.0 : m.speed;
     s.avg.output_ms = m.output_ms.value();
     if (m.presenter) {
         s.display_latency_ms = m.presenter->display_latency_s() * 1000;
@@ -607,6 +610,17 @@ bool Engine::muted() const noexcept { return impl_->muted; }
 double Engine::audio_delay() const noexcept { return impl_->audio_delay; }
 bool Engine::paused() const noexcept { return impl_->paused; }
 
+void Engine::set_speed(double speed)
+{
+    Impl& m = *impl_;
+    speed = std::clamp(speed, 0.25, 4.0);
+    if (speed == m.speed) return;
+    m.speed = speed;
+    if (m.audio) m.audio->set_speed(speed, m.position_s);
+}
+
+double Engine::speed() const noexcept { return impl_->speed; }
+
 void Engine::seek(double seconds)
 {
     Impl& m = *impl_;
@@ -623,7 +637,7 @@ void Engine::seek(double seconds)
     m.pipe->restart();
     m.clock.seek(seconds);
     if (m.ahead) {
-        m.ahead->start(seconds * info.fps, info.fps / m.refresh_hz);
+        m.ahead->start(seconds * info.fps, info.fps / m.refresh_hz * m.speed);
         m.waiting_first = true;
     }
     m.position_s = seconds;
@@ -769,7 +783,7 @@ bool Engine::render_frame()
     if (m.capture) return render_live();
     const double fps = m.source->info().fps;
     const double period = 1.0 / m.refresh_hz;
-    const double step = fps * period;  // source frames per refresh
+    const double step = fps * period * m.speed;  // source frames per refresh
     m.ahead->configure(m.presenter->window_size(), m.settings);
 
     // After open / seek: keep showing the old picture until the worker has the first new frame, then start the
@@ -791,7 +805,7 @@ bool Engine::render_frame()
     }
 
     const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    const double pos = m.clock.tick(now, period, m.paused) * fps;
+    const double pos = m.clock.tick(now, period, m.paused, m.speed) * fps;
     auto f = m.ahead->take(pos, step, period);
     if (!f) {
         m.presenter->present(0, {});

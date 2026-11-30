@@ -37,7 +37,8 @@ class Bridge : public QObject {
     Q_PROPERTY(QVariantMap state READ state NOTIFY stateChanged)           // playback, sizes, status texts (~30 Hz)
     Q_PROPERTY(QVariantMap settings READ settings NOTIFY settingsChanged)  // nitid::Settings, one key per control
     Q_PROPERTY(QVariantList layers READ layers NOTIFY settingsChanged)     // the DLSS 5 layers in use
-    Q_PROPERTY(QVariantMap controls READ controls NOTIFY controlsChanged)  // compareSplit, volume, muted, audioDelayMs
+    Q_PROPERTY(QVariantMap controls READ controls NOTIFY controlsChanged)  // compareSplit, volume, muted, audioDelayMs, speed
+    Q_PROPERTY(QVariantList speedSteps READ speed_steps CONSTANT)       // [{value, text}] for the speed menu
     Q_PROPERTY(QVariantMap subtitles READ subtitles NOTIFY subtitlesChanged)  // tracks, selected, style, languages
     Q_PROPERTY(QVariantMap caps READ caps CONSTANT)                     // what this machine can do
     Q_PROPERTY(QVariantList keyList READ key_list CONSTANT)             // [{keys, help}] for the keys panel
@@ -74,6 +75,7 @@ public:
     Q_INVOKABLE void setMuted(bool muted);
     Q_INVOKABLE void setAudioDelayMs(double ms);
     Q_INVOKABLE void setCompareSplit(double split);  // 0..1
+    Q_INVOKABLE void setSpeed(double speed);         // 0.25..4
     Q_INVOKABLE void openFile(const QUrl& file);
     Q_INVOKABLE void setLut(const QUrl& file);       // empty: no LUT
     Q_INVOKABLE void setSetting(const QString& key, const QVariant& value);
@@ -103,6 +105,7 @@ public:
     QVariantMap settings() const { return settings_; }
     QVariantList layers() const { return layers_; }
     QVariantMap controls() const { return controls_; }
+    QVariantList speed_steps() const;
     QVariantMap subtitles() const { return subtitles_; }
     QVariantMap caps() const { return caps_; }
     QVariantList key_list() const;
@@ -141,6 +144,7 @@ private:
         bool muted = false;
         double audio_delay = 0;
         float split = 0.5f;
+        double speed = 1;
         nitid::SubtitleStyle subs;
     };
     struct Command {

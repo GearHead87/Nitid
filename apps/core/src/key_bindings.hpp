@@ -61,6 +61,9 @@ enum class Action {
     SubtitlesEarlier,
     SubtitlesLater,
     ToggleSubtitlePanel,
+    SpeedDown,
+    SpeedUp,
+    SpeedReset,
 };
 
 struct ActionInfo {

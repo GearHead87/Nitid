@@ -154,6 +154,48 @@ void Player::configure_engine()
     engine_->set_audio_delay(opts_.audio_delay_ms / 1000.0);
     engine_->set_compare_split(float(opts_.compare_split));
     engine_->set_subtitle_style(sub_style_);
+    engine_->set_speed(opts_.speed);
+}
+
+const std::vector<double>& Player::speed_steps()
+{
+    static const std::vector<double> steps = {0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 3, 4};
+    return steps;
+}
+
+void Player::set_speed(double speed)
+{
+    if (has_source_ && source_.live) {
+        notice("live input plays at normal speed");
+        return;
+    }
+    speed = std::clamp(speed, 0.25, 4.0);
+    if (speed == engine_->speed()) return;
+    engine_->set_speed(speed);
+    std::println("Speed {}", speed_text(speed));
+    notice("speed " + speed_text(speed) + (speed == 1 ? "" : " (Backspace: normal)"));
+    title_changed();
+}
+
+void Player::step_speed(int dir)
+{
+    const auto& s = speed_steps();
+    const double cur = engine_->speed();
+    double next = cur;
+    if (dir > 0) {
+        for (double v : s)
+            if (v > cur + 1e-9) {
+                next = v;
+                break;
+            }
+    } else {
+        for (auto it = s.rbegin(); it != s.rend(); ++it)
+            if (*it < cur - 1e-9) {
+                next = *it;
+                break;
+            }
+    }
+    set_speed(next);
 }
 
 void Player::start()
@@ -698,6 +740,9 @@ bool Player::handle(Action a)
             settings_.live_mode = settings_.live_mode == LiveMode::Smooth ? LiveMode::LowLatency : LiveMode::Smooth;
             break;
         case Action::CycleSubtitles: cycle_subtitles(); break;
+        case Action::SpeedDown: step_speed(-1); break;
+        case Action::SpeedUp: step_speed(+1); break;
+        case Action::SpeedReset: set_speed(1); break;
         case Action::ToggleSubtitles: {
             auto s = sub_style_;
             s.visible = !s.visible;

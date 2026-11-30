@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the libraries a Nitid release bundles, from source, into $DEPS_PREFIX:
 #   FFmpeg (LGPL, shared, NVDEC on, decoding plus NVENC encoding and the MKV / MP4 / MOV muxers), SDL3, libass with
-#   FriBidi and HarfBuzz (subtitles), Qt (LGPL,
+#   FriBidi and HarfBuzz (subtitles), SoundTouch (playback speed), Qt (LGPL,
 #   for nitid-qt: Gui, Qml, Quick, Quick Controls, Wayland and xcb, Vulkan, no OpenGL), plus build-only
 #   nv-codec-headers and CLI11.
 # Distros ship different FFmpeg versions, so a release that linked the system FFmpeg would only run on one
@@ -88,10 +88,19 @@ fetch "https://github.com/libass/libass/releases/download/$LIBASS_VERSION/libass
   make install > /dev/null
 )
 
+# Playback speed: SoundTouch (float samples, no command line tool).
+echo ">> SoundTouch $SOUNDTOUCH_VERSION"
+fetch "https://www.surina.net/soundtouch/soundtouch-$SOUNDTOUCH_VERSION.tar.gz" "$SOUNDTOUCH_SHA256"
+cmake -S "$work/src/soundtouch" -B "$work/soundtouch-build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" \
+  -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=ON -DSOUNDSTRETCH=OFF -DOPENMP=OFF > "$work/soundtouch-configure.log"
+cmake --build "$work/soundtouch-build" -j"$jobs" > /dev/null
+cmake --install "$work/soundtouch-build" > /dev/null
+
 # License texts shipped in the tarball (share/doc/nitid/licenses).
 lic="$prefix/share/licenses"
 mkdir -p "$lic/FFmpeg" "$lic/SDL3" "$lic/CLI11" "$lic/nv-codec-headers" "$lic/libass" "$lic/FriBidi" "$lic/HarfBuzz"
 cp "$work/src/libass-$LIBASS_VERSION/COPYING" "$lic/libass/"
+mkdir -p "$lic/SoundTouch" && cp "$work/src/soundtouch/COPYING.TXT" "$lic/SoundTouch/"
 cp "$work/src/fribidi-$FRIBIDI_VERSION/COPYING" "$lic/FriBidi/"
 cp "$work/src/harfbuzz-$HARFBUZZ_VERSION/COPYING" "$lic/HarfBuzz/"
 cp "$work/src/ffmpeg-$FFMPEG_VERSION/"{LICENSE.md,COPYING.LGPLv2.1} "$lic/FFmpeg/"
@@ -99,7 +108,7 @@ cp "$work/src/SDL3-$SDL3_VERSION/LICENSE.txt" "$lic/SDL3/"
 cp "$work/src/CLI11-$CLI11_VERSION/LICENSE" "$lic/CLI11/"
 sed -n '1,26p' "$work/src/nv-codec-headers-$NV_CODEC_HEADERS_VERSION/include/ffnvcodec/dynlink_loader.h" > "$lic/nv-codec-headers/LICENSE-header.txt"
 
-rm -rf "$work/sdl-build" "$work/cli11-build" "$work/fribidi-build" "$work/hb-build" "$work/src"/*/   # keep the downloads, drop build trees
+rm -rf "$work/sdl-build" "$work/cli11-build" "$work/fribidi-build" "$work/hb-build" "$work/soundtouch-build" "$work/src"/*/   # keep the downloads, drop build trees
 rm -f "$prefix"/.nitid-deps-*
 touch "$stamp"
 }

@@ -14,6 +14,8 @@ extern "C" {
 #include <libswresample/swresample.h>
 }
 
+#include <soundtouch/SoundTouch.h>
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -49,6 +51,12 @@ struct AudioPlayer::Impl {
     int stream = -1;
     double start_s = 0;
     std::vector<float> conv;
+    // Speed: the tempo changer (decoder thread), its output, and the file time of its next output sample.
+    double speed = 1;  // changed with the decoder thread stopped, under m
+    soundtouch::SoundTouch stretch;
+    std::vector<float> stretched;
+    bool stretch_started = false;
+    double stretch_media = 0;
     std::thread thread;
     std::atomic<bool> stop{false};
     std::string description;
@@ -110,11 +118,13 @@ struct AudioPlayer::Impl {
         stop = false;
     }
 
+    double per_sample() const { return speed / kRate; }  // file seconds per ring sample
+
     void advance(size_t k)  // m held
     {
         rd = (rd + k) % kRingFrames;
         count -= k;
-        head_media += double(k) / kRate;
+        head_media += double(k) * per_sample();
     }
 
     // Decoder thread: appends interleaved stereo frames; blocks while the ring is full.
@@ -123,16 +133,16 @@ struct AudioPlayer::Impl {
         std::unique_lock l(m);
         if (first_push) {
             first_push = false;
-            if (t_first + double(n) / kRate <= drop_until) {
+            if (t_first + double(n) * per_sample() <= drop_until) {
                 first_push = true;  // whole chunk before the seek target
                 return true;
             }
             if (t_first < drop_until) {
-                size_t skip = std::min(n, size_t((drop_until - t_first) * kRate));
-                src += skip * kChannels, n -= skip, t_first += double(skip) / kRate;
+                size_t skip = std::min(n, size_t((drop_until - t_first) / per_sample()));
+                src += skip * kChannels, n -= skip, t_first += double(skip) * per_sample();
             }
             // Audio that starts after the target (e.g. a file whose sound begins later): fill with silence.
-            size_t gap = t_first > head_media ? size_t((t_first - head_media) * kRate) : 0;
+            size_t gap = t_first > head_media ? size_t((t_first - head_media) / per_sample()) : 0;
             gap = std::min(gap, kRingFrames / 2);
             for (size_t i = 0; i < gap; ++i) {
                 size_t w = (rd + count) % kRingFrames;
@@ -162,7 +172,33 @@ struct AudioPlayer::Impl {
         uint8_t* dst[1] = {reinterpret_cast<uint8_t*>(conv.data())};
         int n = swr_convert(swr, dst, out, const_cast<const uint8_t**>(f->extended_data), f->nb_samples);
         if (n <= 0) return true;
-        return push(conv.data(), size_t(n), t);
+        if (speed == 1) return push(conv.data(), size_t(n), t);
+        // Speed: drop what is before the seek target first (in file time), then change the tempo.
+        const float* src = conv.data();
+        size_t k = size_t(n);
+        if (!stretch_started) {
+            if (t + double(k) / kRate <= drop_until) return true;
+            if (t < drop_until) {
+                const size_t skip = std::min(k, size_t((drop_until - t) * kRate));
+                src += skip * kChannels, k -= skip, t += double(skip) / kRate;
+            }
+            stretch_started = true;
+            stretch_media = t;
+        }
+        stretch.putSamples(src, uint(k));
+        return drain_stretch();
+    }
+
+    bool drain_stretch()
+    {
+        stretched.resize(4096 * kChannels);
+        for (;;) {
+            const uint got = stretch.receiveSamples(stretched.data(), 4096);
+            if (got == 0) return true;
+            const double t = stretch_media;
+            stretch_media += double(got) * per_sample();
+            if (!push(stretched.data(), got, t)) return false;
+        }
     }
 
     void decode_loop()
@@ -188,6 +224,10 @@ struct AudioPlayer::Impl {
             if (e < 0) {
                 avcodec_send_packet(dec, nullptr);
                 drain();
+                if (speed != 1) {
+                    stretch.flush();
+                    drain_stretch();
+                }
                 std::lock_guard l(m);
                 eof = true;
                 break;
@@ -243,10 +283,10 @@ struct AudioPlayer::Impl {
         }
         if (resync) {
             // Line the audio up with the video: the sample for `target` should be heard at play_wall.
-            double target = sync_media + double(play_wall - sync_when) * 1e-9 - user_delay;
+            double target = sync_media + (double(play_wall - sync_when) * 1e-9 - user_delay) * speed;
             double diff = target - head_media;
             if (diff > 0) {
-                advance(std::min(count, size_t(diff * kRate)));
+                advance(std::min(count, size_t(diff / per_sample())));
                 if (head_media + 0.002 < target) {  // not decoded that far yet: wait
                     silence(0);
                     have_anchor = false;
@@ -254,7 +294,7 @@ struct AudioPlayer::Impl {
                     return;
                 }
             } else if (diff < 0) {
-                silence_pending = size_t(-diff * kRate);
+                silence_pending = size_t(-diff / per_sample());
             }
             resync = false;
             frac = 0;
@@ -267,7 +307,7 @@ struct AudioPlayer::Impl {
         silence_pending -= i;
         if (i) silence(0);
         if (i < n) {
-            anchor_media = head_media + frac / kRate;
+            anchor_media = head_media + frac * per_sample();
             anchor_wall = play_wall + int64_t(double(i) * 1e9 / kRate);
             anchor_ratio = ratio;
             have_anchor = true;
@@ -345,6 +385,9 @@ std::unique_ptr<AudioPlayer> AudioPlayer::open(const std::string& path, std::str
     }
     m.pkt = av_packet_alloc();
     m.frame = av_frame_alloc();
+    m.stretch.setSampleRate(kRate);
+    m.stretch.setChannels(kChannels);
+    m.stretch.setTempo(1.0);
     m.description = std::format("{} {} Hz {} ch -> PipeWire {}", codec->name, m.dec->sample_rate, in.nb_channels, pw->version);
     m.st.description = m.description;
 
@@ -388,6 +431,8 @@ void AudioPlayer::seek(double seconds)
     avcodec_flush_buffers(m.dec);
     swr_close(m.swr);
     swr_init(m.swr);
+    m.stretch.clear();
+    m.stretch_started = false;
     {
         std::lock_guard l(m.m);
         m.rd = m.count = 0;
@@ -402,6 +447,20 @@ void AudioPlayer::seek(double seconds)
         m.resync = true;
     }
     m.start_thread();
+}
+
+void AudioPlayer::set_speed(double speed, double media_s)
+{
+    Impl& m = *impl_;
+    speed = std::clamp(speed, 0.25, 4.0);
+    if (speed == m.speed) return;
+    m.stop_thread();
+    {
+        std::lock_guard l(m.m);  // PipeWire's thread reads it
+        m.speed = speed;
+    }
+    m.stretch.setTempo(speed);
+    seek(media_s);  // the decoded sound ahead was for the old speed
 }
 
 void AudioPlayer::set_paused(bool p)
@@ -441,8 +500,8 @@ void AudioPlayer::sync(double media_s, int64_t when_ns)
     m.sync_when = when_ns;
     m.have_sync = true;
     if (!m.have_anchor || m.paused || m.resync) return;
-    const double heard = m.anchor_media + double(when_ns - m.anchor_wall) * 1e-9 * m.anchor_ratio;
-    const double err = heard - (media_s - m.user_delay);  // + = audio early
+    const double heard = m.anchor_media + double(when_ns - m.anchor_wall) * 1e-9 * m.anchor_ratio * m.speed;
+    const double err = (heard - media_s) / m.speed + m.user_delay;  // in seconds of listening; + = audio early
     if (!m.err_init) {
         m.err_ema = err;
         m.err_init = true;

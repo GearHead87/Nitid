@@ -10,6 +10,7 @@ namespace nitid_app {
 
 std::string window_title(const nitid::SourceInfo& src, const nitid::Settings& s, const nitid::Stats& st, bool paused);
 std::string stats_line(const nitid::Settings& s, const nitid::Stats& st);
+std::string speed_text(double speed);  // 1.5 -> "1.5x"
 std::string stats_report(const nitid::SourceInfo& src, const nitid::Settings& s, const nitid::Stats& st);
 
 } // namespace nitid_app

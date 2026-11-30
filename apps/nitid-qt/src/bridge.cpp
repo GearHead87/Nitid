@@ -222,6 +222,7 @@ void Bridge::take_snapshot()
     s->edited.muted = e.muted();
     s->edited.audio_delay = e.audio_delay();
     s->edited.split = e.compare_split();
+    s->edited.speed = e.speed();
     s->edited.settings = player_->settings();
     s->edited.subs = player_->subtitle_style();
     s->sub_tracks = player_->subtitle_tracks();
@@ -252,7 +253,8 @@ void Bridge::update_properties()
     if (current) {
         const Edited& e = s->edited;
         const bool settings = e.settings != gui_.settings;
-        const bool controls = e.volume != gui_.volume || e.muted != gui_.muted || e.audio_delay != gui_.audio_delay || e.split != gui_.split;
+        const bool controls = e.volume != gui_.volume || e.muted != gui_.muted || e.audio_delay != gui_.audio_delay ||
+                              e.split != gui_.split || e.speed != gui_.speed;
         const bool subs = !(e.subs == gui_.subs);
         if (settings || controls || subs) {
             gui_ = e;
@@ -391,7 +393,8 @@ void Bridge::flush_edits()
     flush_pending_ = false;
     if (controls_dirty_) {
         controls_dirty_ = false;
-        controls_ = {{"compareSplit", gui_.split}, {"volume", gui_.volume}, {"muted", gui_.muted}, {"audioDelayMs", gui_.audio_delay * 1000}};
+        controls_ = {{"compareSplit", gui_.split}, {"volume", gui_.volume}, {"muted", gui_.muted}, {"audioDelayMs", gui_.audio_delay * 1000},
+                     {"speed", gui_.speed}, {"speedText", q(nitid_app::speed_text(gui_.speed))}};
         emit controlsChanged();
     }
     if (subs_dirty_) {
@@ -575,6 +578,21 @@ void Bridge::setCompareSplit(double v)
     gui_.split = split;
     edited(false, true);
     post([split](Player& p) { p.engine().set_compare_split(split); });
+}
+
+void Bridge::setSpeed(double v)
+{
+    const double speed = std::clamp(v, 0.25, 4.0);
+    gui_.speed = speed;
+    edited(false, true);
+    post([speed](Player& p) { p.set_speed(speed); });
+}
+
+QVariantList Bridge::speed_steps() const
+{
+    QVariantList l;
+    for (double v : Player::speed_steps()) l.append(QVariantMap{{"value", v}, {"text", q(nitid_app::speed_text(v))}});
+    return l;
 }
 
 void Bridge::openFile(const QUrl& file)

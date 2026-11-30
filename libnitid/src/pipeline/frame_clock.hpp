@@ -48,7 +48,8 @@ public:
     // wall clock on average: a frame that took 1.4 refreshes adds 1, the leftover 0.4 is carried to the
     // next one (no slow motion when the GPU can't keep up every refresh). After a long stall (loading a
     // model, dragging the window) it carries on from where it was instead of jumping ahead.
-    double tick(double now_s, double period_s, bool paused)
+    // speed: media seconds per second (playback speed; 1 = normal).
+    double tick(double now_s, double period_s, bool paused, double speed = 1)
     {
         if (!started_) {
             started_ = true;
@@ -62,7 +63,7 @@ public:
         debt_s_ += elapsed;
         double refreshes = std::max(1.0, std::floor(debt_s_ / period_s + 0.5));
         debt_s_ -= refreshes * period_s;
-        media_s_ += refreshes * period_s;
+        media_s_ += refreshes * period_s * speed;
         return media_s_;
     }
 

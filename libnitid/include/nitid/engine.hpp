@@ -120,6 +120,11 @@ public:
 
     void set_paused(bool paused);
     bool paused() const noexcept;
+    // Playback speed (0.12), 0.25 .. 4 (1 = normal), for files in a window: the picture moves that much faster or
+    // slower (frame generation fills slow motion), the sound keeps its pitch. Kept for the next file. Live input and
+    // headless output (export) always run at 1.
+    void set_speed(double speed);
+    double speed() const noexcept;
 
     // Jumps to `seconds` (clamped to the source; frame-exact). Playback continues from there (or stays paused,
     // showing that frame). Takes from a few ms to ~0.3 s (decoding from the keyframe before the target).

@@ -42,6 +42,7 @@ struct AppOptions {
     bool fullscreen = false;
     int width = 0, height = 0;   // 0 = fit the video into 80% of the screen
     double start_s = 0;          // start playing at this time
+    double speed = 1.0;          // playback speed, 0.25 .. 4 (0.12)
     double volume = 1.0;         // linear gain
     double audio_delay_ms = 0;   // + = sound later
     double compare_split = 0.5;  // compare mode: where the line is (0..1)

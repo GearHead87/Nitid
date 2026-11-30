@@ -1,6 +1,8 @@
 #include "ui/player_ui.hpp"
 
 #include "key_bindings.hpp"
+#include "player.hpp"
+#include "stats_text.hpp"
 
 #include <imgui.h>
 
@@ -242,6 +244,19 @@ void PlayerUi::control_bar(nitid::Engine& e, const nitid::SourceInfo& src, bool 
     ImGui::SameLine();
     const double pos = e.position(), dur = src.duration_s;
     ImGui::TextUnformatted(std::format("{} / {}", clock_text(pos), clock_text(dur)).c_str());
+    ImGui::SameLine();
+    // Playback speed: the button shows it, its menu sets it.
+    const double speed = e.speed();
+    if (speed != 1) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyle().Colors[ImGuiCol_ButtonActive]);
+    if (ImGui::Button((speed_text(speed) + "###speed").c_str(), ImVec2(ImGui::CalcTextSize("0.25x").x + style.FramePadding.x * 2, 0)))
+        ImGui::OpenPopup("speed-menu");
+    if (speed != 1) ImGui::PopStyleColor();
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Playback speed (8 slower, 9 faster, Backspace normal). The sound keeps its pitch.");
+    if (ImGui::BeginPopup("speed-menu")) {
+        for (double v : Player::speed_steps())
+            if (ImGui::Selectable(speed_text(v).c_str(), std::abs(v - speed) < 1e-9)) a.set_speed = v;
+        ImGui::EndPopup();
+    }
     ImGui::SameLine();
 
     // Right-hand group: volume, panels, fullscreen. Measured first so the seek bar takes the rest.

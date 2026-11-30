@@ -9,6 +9,9 @@
 //  - gaps it can't close quickly (start, seek, pause, a stalled video) are fixed at once by skipping audio or
 //    inserting silence ("resync").
 //
+// Playback speed (0.12): the decoded sound goes through SoundTouch (tempo, the pitch kept) before the ring, so one
+// ring sample is `speed` / 48000 s of the file; every media-time sum below scales by it. At 1x SoundTouch is skipped.
+//
 // This is how mpv's display-resample mode works. Audio is optional: files without audio, or machines without
 // PipeWire, play silently.
 #include <cstdint>
@@ -40,6 +43,8 @@ public:
     void set_volume(float gain);       // linear gain, 0..1 (more boosts)
     void set_muted(bool muted);
     void set_delay(double seconds);    // user offset: + plays the sound later
+    // Playback speed (0.25 .. 4, pitch kept). media_s: where the video is (the sound restarts from there).
+    void set_speed(double speed, double media_s);
     // Once per rendered frame: `media_s` will be on screen at `when_ns` (CLOCK_MONOTONIC / steady_clock).
     void sync(double media_s, int64_t when_ns);
 

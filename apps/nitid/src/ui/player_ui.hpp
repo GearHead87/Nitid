@@ -22,6 +22,7 @@ struct UiActions {
     bool toggle_fullscreen = false;
     bool toggle_record = false;      // start / stop recording
     bool toggle_camera = false;      // virtual camera on / off
+    double set_speed = 0;            // > 0: play at this speed
     int select_subtitle = -2;        // >= -1: show this subtitle track (-1: off)
     bool open_subtitle = false;      // choose a subtitle file
     bool subtitle_style_changed = false;  // apply subtitle_style()

@@ -79,7 +79,8 @@ int RenderAhead::multiplier(const Stats& ps) const
 
 double RenderAhead::grid(const Stats& ps) const
 {
-    if (!ps.frame_gen_active) return 1.0;
+    // Faster than the display can show (high playback speed): only the frames it will show.
+    if (!ps.frame_gen_active) return std::max(1.0, std::floor(refresh_step_ + 1e-6));
     if (const int m = multiplier(ps); m > 0) return 1.0 / m;
     return refresh_step_ * stride_;
 }

@@ -29,6 +29,30 @@ Rectangle {
             font.pixelSize: Theme.font
             text: nitid.clockText(seek.pressed ? seek.valueAt(seek.position) : bar.st.position) + " / " + nitid.clockText(bar.st.duration)
         }
+        Btn {
+            id: speedBtn
+            visible: !bar.st.live
+            text: nitid.controls.speedText
+            highlighted: nitid.controls.speed !== 1
+            Layout.preferredWidth: 60
+            tip: "Playback speed (8 slower, 9 faster, Backspace normal). The sound keeps its pitch."
+            onClicked: speedMenu.open()
+            Menu {
+                id: speedMenu
+                y: -height
+                Repeater {
+                    model: nitid.speedSteps
+                    MenuItem {
+                        required property var modelData
+                        text: modelData.text
+                        checkable: true
+                        checked: Math.abs(modelData.value - nitid.controls.speed) < 1e-9
+                        font.pixelSize: Theme.font
+                        onTriggered: nitid.setSpeed(modelData.value)
+                    }
+                }
+            }
+        }
         Slider {
             id: seek
             visible: !bar.st.live

@@ -32,6 +32,8 @@ pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET libavformat libavcodec libavut
 # Subtitles (0.11): libass draws text subtitles; fontconfig lists the installed fonts
 pkg_check_modules(LIBASS REQUIRED IMPORTED_TARGET libass>=0.17)
 pkg_check_modules(FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
+# Playback speed (0.12): SoundTouch changes the sound's tempo, keeping its pitch
+pkg_check_modules(SOUNDTOUCH REQUIRED IMPORTED_TARGET soundtouch>=2.3)
 # PipeWire: headers only (the library is loaded at run time, see src/platform/pipewire_lib.cpp)
 pkg_check_modules(PIPEWIRE REQUIRED libpipewire-0.3)
 # D-Bus: headers only (loaded at run time, src/platform/dbus_lib.cpp; screen capture permission)
@@ -216,7 +218,7 @@ target_link_options(libnitid PRIVATE -Wl,--no-undefined)
 
 target_link_libraries(libnitid
   PUBLIC  Vulkan::Vulkan
-  PRIVATE CUDA::cuda_driver PkgConfig::FFMPEG PkgConfig::LIBASS PkgConfig::FONTCONFIG Threads::Threads ${CMAKE_DL_LIBS}
+  PRIVATE CUDA::cuda_driver PkgConfig::FFMPEG PkgConfig::LIBASS PkgConfig::FONTCONFIG PkgConfig::SOUNDTOUCH Threads::Threads ${CMAKE_DL_LIBS}
 )
 
 generate_export_header(libnitid

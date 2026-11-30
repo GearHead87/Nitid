@@ -11,6 +11,7 @@ The Linux release tarball includes, or is built with, the following software. Th
 | [libass](https://github.com/libass/libass) | 0.17.4 | ISC | Bundled as a shared library in `lib/`: draws text subtitles (0.11) |
 | [FriBidi](https://github.com/fribidi/fribidi) | 1.0.16 | LGPL 2.1 or later | Bundled as an unmodified shared library in `lib/` (libass's right-to-left text) |
 | [HarfBuzz](https://github.com/harfbuzz/harfbuzz) | 11.2.1 | MIT ("Old MIT") | Bundled as a shared library in `lib/` (libass's text shaping) |
+| [SoundTouch](https://www.surina.net/soundtouch/) | 2.4.1 | LGPL 2.1 or later | Bundled as an unmodified shared library in `lib/`: changes the sound's tempo at other playback speeds, keeping its pitch (0.12) |
 | [Dear ImGui](https://github.com/ocornut/imgui) | 1.93.0 | MIT | Compiled into `nitid` (on-screen controls) |
 | [CLI11](https://github.com/CLIUtils/CLI11) | 2.7.2 | BSD 3-Clause | Header-only, compiled into the programs |
 | [nv-codec-headers](https://github.com/FFmpeg/nv-codec-headers) | 12.2.72.0 | MIT | Headers compiled into FFmpeg (loads NVIDIA's decoder from the driver) |

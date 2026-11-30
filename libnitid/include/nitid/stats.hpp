@@ -73,6 +73,7 @@ struct Stats {
     int frame_gen_max_multiplier = 0;  // DLSS frame gen: the largest step this GPU allows (2 or 6); 0 = any moment
 
     double position_s = 0;                // playback position
+    double speed = 1;                     // playback speed (0.12; 1 = normal)
     StageTimes avg;
 
     // Live input (screen capture)
