@@ -8,6 +8,25 @@ release workflow puts that section at the top of the GitHub release, followed by
 
 ## [Unreleased]
 
+### Added
+
+- **The virtual camera sets itself up** (nitid and nitid-qt, F10 / "Virtual camera" / `--camera`).
+  - **If v4l2loopback isn't loaded,** your desktop asks for your password, then Nitid loads the driver and starts
+    the camera. It's the same polkit prompt OBS uses: the desktop checks the password and runs only that one command
+    (`modprobe v4l2loopback ... card_label="Nitid Camera"`) as root. Nitid never sees the password.
+  - **If another program loaded the driver** (OBS, with its own "OBS Virtual Camera"), Nitid adds a "Nitid Camera"
+    device beside it (`v4l2loopback-ctl add`, the same prompt) rather than sharing OBS's.
+  - **While the prompt is open,** the player keeps playing and the button waits.
+  - **Cancel** leaves a clear message, and quitting closes the prompt.
+  - **No prompt when it can't help:** the driver isn't installed (it says to install v4l2loopback-dkms), or
+    `--camera DEVICE` was given.
+  - `nitid-cli camera` still only prints the `modprobe` line, so scripts never wait on a prompt.
+  - Test: [tests/v0.10/03-camera-setup](tests/v0.10/03-camera-setup/NOTES.md).
+
+### Changed
+
+- The camera prefers the v4l2loopback device labelled "Nitid Camera" (all three apps), then the first one.
+
 ## [0.10.1] - 2026-11-30
 
 Fixes for `nitid-qt`. Test results: [tests/v0.10/02](https://github.com/GearHead87/Nitid/blob/main/tests/v0.10/02-nitid-qt-fullscreen/NOTES.md).

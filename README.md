@@ -23,7 +23,8 @@ benchmarks.
 3. `bin/nitid-cli info` shows what Nitid sees; `bin/nitid video.mp4` plays a video; `bin/nitid --capture-screen`
    enhances a screen or window.
 4. Save the result: `bin/nitid-cli export video.mp4 -o out.mkv --upscale ultra --size 3840x2160`, or press F9 while
-   playing. As a webcam: `bin/nitid --camera` (after `sudo modprobe v4l2loopback exclusive_caps=1`).
+   playing. As a webcam: F10 or `bin/nitid --camera` (needs v4l2loopback installed; if it isn't loaded, your desktop asks for
+   your password to load it).
 
 Needs an NVIDIA RTX GPU (frame generation: RTX 40/50) with the proprietary driver, the Vulkan loader, and
 glibc 2.38+ (Ubuntu 24.04+, Debian 13+, Fedora 39+, Arch).

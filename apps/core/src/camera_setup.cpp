@@ -184,10 +184,13 @@ void CameraSetup::run(CameraCheck::Need need)
     const std::string what = load ? "load the driver" : "add Nitid's camera device";
     if (!WIFEXITED(status)) return finish(false, {}, "virtual camera: the password prompt was closed");
     const int code = WEXITSTATUS(status);
-    if (code == 126) return finish(false, {}, "virtual camera: not set up (the password prompt was cancelled)");
-    if (code == 127)
-        return finish(false, {}, std::format("virtual camera: no permission to {} (wrong password, or no password prompt on this "
-                                             "desktop); {}", what, camera_load_command()));
+    // pkexec: 126 = the prompt was dismissed (some agents), 127 = not authorized (KDE's Cancel, a wrong password) or no
+    // prompt at all ("No authentication agent found").
+    if (code == 127 && output.find("authentication agent") != std::string::npos)
+        return finish(false, {}, std::format("virtual camera: this desktop has no password prompt (polkit agent) to {}; {}", what,
+                                             camera_load_command()));
+    if (code == 126 || code == 127)
+        return finish(false, {}, "virtual camera: not set up (the password prompt was cancelled, or the password was wrong)");
     if (code != 0)
         return finish(false, {}, std::format("virtual camera: couldn't {} ({} exited with {}{})", what, load ? "modprobe" : "v4l2loopback-ctl",
                                              code, output.empty() ? "" : ": " + first_line(output)));

@@ -33,7 +33,7 @@ Things left out of the phases so far, so nothing is lost. None is being worked o
 | Item | From | Notes |
 |---|---|---|
 | Gamepad control | Phase 5 (0.8) | SDL3 gamepad buttons → the same actions as keys.conf (play / pause, seek, presets, record, camera). |
-| Arch package | Phase 5 (0.8) | `packaging/arch/PKGBUILD` (AUR); NVIDIA's runtimes downloaded at install like `nitid-setup-vfx`. Could also ship a `modprobe.d` / `modules-load.d` file so v4l2loopback loads at boot. |
+| Arch package | Phase 5 (0.8) | `packaging/arch/PKGBUILD` (AUR); NVIDIA's runtimes downloaded at install like `nitid-setup-vfx`. Could also ship a `modprobe.d` / `modules-load.d` file so v4l2loopback loads at boot, and a polkit action + fixed helper (`/usr/lib/nitid/`) so the camera prompt says "Nitid needs to load the virtual camera driver" instead of the raw `modprobe` line (0.10.2 uses pkexec directly, which a tarball can do). |
 | Moonlight and PS5 / Xbox Remote Play inputs | Phase 6 | moonlight-common-c, chiaki-ng: stream frames straight into the pipeline. |
 | Live subtitle translation | Phase 6 | whisper.cpp. |
 | Separate packages (`libnitid`, `nitid`, `nitid-cli`) | Phase 6 | Only if needed; today they ship together. |

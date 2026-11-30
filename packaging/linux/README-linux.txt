@@ -12,8 +12,9 @@ Requirements
   - For sound and screen capture: PipeWire, and for screen capture the desktop portal (xdg-desktop-portal with
     your desktop's backend, e.g. -kde or -gnome) and D-Bus; standard on current Wayland desktops
   - Optional: ffmpeg on PATH (only for `nitid-cli bench -o` video output; export and recording don't need it)
-  - Optional, for the virtual camera: v4l2loopback (load it with
-      sudo modprobe v4l2loopback devices=1 video_nr=42 card_label="Nitid Camera" exclusive_caps=1)
+  - Optional, for the virtual camera: v4l2loopback (package v4l2loopback-dkms; v4l2loopback-utils too if OBS
+    also uses it). F10 loads it when needed: your desktop asks for your password (polkit; Nitid never sees it).
+    By hand: sudo modprobe v4l2loopback devices=1 exclusive_caps=1 card_label="Nitid Camera"
 
 Start
   1. Extract this folder anywhere, e.g.  tar -xzf nitid-*-linux-x86_64.tar.gz
