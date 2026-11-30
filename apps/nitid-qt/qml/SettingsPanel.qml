@@ -304,7 +304,7 @@ Panel {
             Layout.fillWidth: true
             focusPolicy: Qt.NoFocus
             from: -500; to: 500; stepSize: 1
-            value: panel.st.audioDelayMs
+            value: nitid.controls.audioDelayMs
             onMoved: nitid.setAudioDelayMs(value)
             ToolTip.visible: hovered
             ToolTip.text: "+ plays the sound later. Keys: , and ."

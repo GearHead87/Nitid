@@ -24,10 +24,14 @@ QSGNode* VideoItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData*)
         node->setOwnsTexture(true);
         node->setFiltering(QSGTexture::Nearest);  // the picture is already at the item's pixel size
     }
-    if (ti.image != static_cast<VkImage>(wrapped_)) {
-        node->setTexture(QNativeInterface::QSGVulkanTexture::fromNative(ti.image, ti.layout, window(),
-                                                                          QSize(int(ti.width), int(ti.height))));
+    // A new image after a resize can get the old one's handle back (the driver reuses the freed memory): compare the
+    // size too. Kept wrapping the old one, Qt sampled the destroyed image: a GPU fault and a lost device (the
+    // picture froze after a fullscreen switch).
+    const QSize size(int(ti.width), int(ti.height));
+    if (ti.image != static_cast<VkImage>(wrapped_) || size != wrapped_size_) {
+        node->setTexture(QNativeInterface::QSGVulkanTexture::fromNative(ti.image, ti.layout, window(), size));
         wrapped_ = ti.image;
+        wrapped_size_ = size;
     }
     node->setRect(boundingRect());
     return node;

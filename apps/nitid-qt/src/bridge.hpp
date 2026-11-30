@@ -7,6 +7,10 @@
 // (settings, stats, playback) into a snapshot. The GUI thread turns the latest snapshot into the QML properties
 // below about 30 times a second. Player hooks (notices, the title, app actions such as panels and fullscreen)
 // come back to the GUI thread as queued calls.
+//
+// What the user edits (settings, layers, compare line, volume, sound offset) the GUI thread keeps its own copy of:
+// a change shows at once (the same frame the engine gets it), and snapshots taken before the render thread has
+// applied every queued command don't overwrite it (they would move a dragged slider or the compare line back).
 #include "app_options.hpp"
 #include "key_bindings.hpp"
 #include "player.hpp"
@@ -30,9 +34,10 @@ namespace nitid_qt {
 
 class Bridge : public QObject {
     Q_OBJECT
-    Q_PROPERTY(QVariantMap state READ state NOTIFY stateChanged)        // playback, sizes, status texts
-    Q_PROPERTY(QVariantMap settings READ settings NOTIFY stateChanged)  // nitid::Settings, one key per control
-    Q_PROPERTY(QVariantList layers READ layers NOTIFY stateChanged)     // the DLSS 5 layers in use
+    Q_PROPERTY(QVariantMap state READ state NOTIFY stateChanged)           // playback, sizes, status texts (~30 Hz)
+    Q_PROPERTY(QVariantMap settings READ settings NOTIFY settingsChanged)  // nitid::Settings, one key per control
+    Q_PROPERTY(QVariantList layers READ layers NOTIFY settingsChanged)     // the DLSS 5 layers in use
+    Q_PROPERTY(QVariantMap controls READ controls NOTIFY controlsChanged)  // compareSplit, volume, muted, audioDelayMs
     Q_PROPERTY(QVariantMap caps READ caps CONSTANT)                     // what this machine can do
     Q_PROPERTY(QVariantList keyList READ key_list CONSTANT)             // [{keys, help}] for the keys panel
     Q_PROPERTY(QString keysPath READ keys_path CONSTANT)
@@ -87,6 +92,7 @@ public:
     QVariantMap state() const { return state_; }
     QVariantMap settings() const { return settings_; }
     QVariantList layers() const { return layers_; }
+    QVariantMap controls() const { return controls_; }
     QVariantMap caps() const { return caps_; }
     QVariantList key_list() const;
     QString keys_path() const;
@@ -103,6 +109,8 @@ public:
 
 signals:
     void stateChanged();
+    void settingsChanged();  // only when a setting or layer changed
+    void controlsChanged();
     void presetsChanged();
     void uiChanged();
     void notice(const QString& text);
@@ -111,13 +119,27 @@ signals:
     void openLutRequested();
 
 private:
-    using Command = std::function<void(nitid_app::Player&)>;
-    void post(Command c);                         // GUI thread -> render thread
+    // What the user edits: the GUI thread's copy, and the snapshot's.
+    struct Edited {
+        nitid::Settings settings;
+        float volume = 1;
+        bool muted = false;
+        double audio_delay = 0;
+        float split = 0.5f;
+    };
+    struct Command {
+        uint64_t seq = 0;
+        bool edits_settings = false;  // applied to the engine once after a run of them (Player::apply_settings)
+        std::function<void(nitid_app::Player&)> run;
+    };
+    void post(std::function<void(nitid_app::Player&)> run, bool edits_settings = false);  // GUI thread -> render thread
     void on_gui(std::function<void()> f);          // any thread -> GUI thread
     void app_action(nitid_app::Action a);          // GUI thread
     void edit_settings(std::function<void(nitid::Settings&)> f);  // a settings change, applied on the render thread
     void take_snapshot();                          // render thread
     void update_properties();                      // GUI thread, from the latest snapshot
+    void edited(bool settings, bool controls);     // GUI thread: the copy changed; QML hears it once per event pass
+    void flush_edits();                            // GUI thread: settings / controls properties from the copy
     void fit_window(const nitid::SourceInfo& src); // GUI thread, first file only
 
     struct Snapshot;
@@ -130,11 +152,15 @@ private:
     std::vector<Command> commands_;
     std::unique_ptr<Snapshot> snapshot_;
     uint64_t snapshot_version_ = 0, shown_version_ = 0;
+    uint64_t posted_seq_ = 0;   // the last command queued (GUI thread writes, under mutex_)
+    uint64_t applied_seq_ = 0;  // the last command run (render thread)
+    Edited gui_;                // the GUI thread's copy of what the user edits
+    bool settings_dirty_ = false, controls_dirty_ = false, flush_pending_ = false;
     QTimer timer_;
     std::atomic<bool> quitting_{false};
     std::atomic<bool> ui_visible_atomic_{true};  // read by the capture hook on the render thread
 
-    QVariantMap state_, settings_, caps_;
+    QVariantMap state_, settings_, controls_, caps_;
     QVariantList layers_;
     QStringList presets_;
     bool ui_visible_ = true, show_settings_ = false, show_stats_ = false, show_help_ = false, fullscreen_ = false;

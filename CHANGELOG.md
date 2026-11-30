@@ -8,6 +8,14 @@ release workflow puts that section at the top of the GitHub release, followed by
 
 ## [Unreleased]
 
+### Fixed
+- **`nitid-qt` froze after switching to fullscreen or back** (a GPU fault: after a resize Qt kept sampling the
+  destroyed video image when the driver gave the new one the same handle; the device was lost and the picture
+  stopped). Happened in most runs with the release tarball. Builds against Qt 6.12.0 can still stop in fullscreen
+  when the window loses focus (Qt 6.12.0's own bug, fixed in 6.12.1, which the tarball bundles).
+- **`nitid-qt`'s controls lagged behind the mouse:** sliders jumped back while dragged and the compare line trailed
+  the picture's split. Edits now show at once, and late engine reports no longer overwrite them.
+
 ## [0.10.0] - 2026-11-29
 
 Phase 7, part 2: **`nitid-qt`**, the player with a Qt Quick interface, next to `nitid` (which keeps its Dear ImGui

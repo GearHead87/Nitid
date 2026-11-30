@@ -20,5 +20,6 @@ protected:
     QSGNode* updatePaintNode(QSGNode* old, UpdatePaintNodeData*) override;
 
 private:
-    void* wrapped_ = nullptr;  // the VkImage wrapped now
+    void* wrapped_ = nullptr;  // the VkImage wrapped now, and its size
+    QSize wrapped_size_;
 };

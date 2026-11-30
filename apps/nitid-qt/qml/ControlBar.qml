@@ -69,10 +69,10 @@ Rectangle {
         Btn {
             visible: !bar.st.live
             enabled: bar.st.hasAudio
-            text: bar.st.muted ? "Muted" : "Mute"
+            text: nitid.controls.muted ? "Muted" : "Mute"
             Layout.preferredWidth: 64
             tip: bar.st.hasAudio ? "M" : "No sound: " + bar.st.audio
-            onClicked: nitid.setMuted(!bar.st.muted)
+            onClicked: nitid.setMuted(!nitid.controls.muted)
         }
         Slider {
             visible: !bar.st.live
@@ -80,7 +80,7 @@ Rectangle {
             Layout.preferredWidth: 90
             focusPolicy: Qt.NoFocus
             from: 0; to: 2
-            value: bar.st.volume
+            value: nitid.controls.volume
             onMoved: nitid.setVolume(value)
             ToolTip.visible: hovered
             ToolTip.text: Math.round(value * 100) + " %"

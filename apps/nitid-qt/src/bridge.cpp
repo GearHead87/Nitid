@@ -26,11 +26,8 @@ struct Bridge::Snapshot {
     std::string audio, source_name, error, codec, decoder;
     uint32_t src_w = 0, src_h = 0;
     double src_fps = 0;
-    float volume = 1;
-    bool muted = false;
-    double audio_delay = 0;
-    float split = 0.5f;
-    nitid::Settings settings;
+    Edited edited;
+    uint64_t seq = 0;  // the last command applied before it was taken
     nitid::Stats stats;
 };
 
@@ -75,7 +72,7 @@ Bridge::Bridge(nitid_app::AppOptions options, QObject* parent) : QObject(parent)
     hooks.notice = [this](const std::string& text) { on_gui([this, t = q(text)] { emit notice(t); }); };
     hooks.title_changed = [this] {
         on_gui([this, t = q(player_->title())] {
-            if (view_) view_->setTitle(t);
+            if (view_ && view_->title() != t) view_->setTitle(t);
         });
     };
     hooks.file_opened = [this](const nitid::SourceInfo& src) { on_gui([this, src] { fit_window(src); }); };
@@ -131,6 +128,9 @@ nitid::Engine& Bridge::create_engine(const std::vector<std::string>& instance_ex
              {"maxLayers", nitid::kMaxDlss5Layers}};
     take_snapshot();  // the QML starts with real values, not undefined ones
     update_properties();
+    gui_ = snapshot_->edited;
+    settings_dirty_ = controls_dirty_ = true;
+    flush_edits();
     return engine;
 }
 
@@ -155,10 +155,10 @@ void Bridge::finish()
 
 // --- threads --------------------------------------------------------------------------------------------------------
 
-void Bridge::post(Command c)
+void Bridge::post(std::function<void(Player&)> run, bool edits_settings)
 {
     std::lock_guard lock(mutex_);
-    commands_.push_back(std::move(c));
+    commands_.push_back({++posted_seq_, edits_settings, std::move(run)});
 }
 
 void Bridge::on_gui(std::function<void()> f) { QMetaObject::invokeMethod(this, std::move(f), Qt::QueuedConnection); }
@@ -171,7 +171,15 @@ void Bridge::render(void* vk_command_buffer)
         std::lock_guard lock(mutex_);
         cmds.swap(commands_);
     }
-    for (auto& c : cmds) c(*player_);
+    // Settings edits (a slider sends one per mouse move) go to the engine once, before the next other command.
+    bool unapplied = false;
+    for (auto& c : cmds) {
+        if (unapplied && !c.edits_settings) player_->apply_settings(), unapplied = false;
+        c.run(*player_);
+        unapplied |= c.edits_settings;
+        applied_seq_ = c.seq;
+    }
+    if (unapplied) player_->apply_settings();
     player_->before_render();
     const bool playing = player_->engine().render_texture_frame(static_cast<VkCommandBuffer>(vk_command_buffer));
     if (!player_->after_render(playing) && !quitting_.exchange(true)) on_gui([] { QGuiApplication::quit(); });
@@ -200,11 +208,12 @@ void Bridge::take_snapshot()
     s->paused = e.paused();
     s->position = e.position();
     s->error = player_->error();
-    s->volume = e.volume();
-    s->muted = e.muted();
-    s->audio_delay = e.audio_delay();
-    s->split = e.compare_split();
-    s->settings = player_->settings();
+    s->edited.volume = e.volume();
+    s->edited.muted = e.muted();
+    s->edited.audio_delay = e.audio_delay();
+    s->edited.split = e.compare_split();
+    s->edited.settings = player_->settings();
+    s->seq = applied_seq_;
     s->stats = e.stats();
     std::lock_guard lock(mutex_);
     snapshot_ = std::move(s);
@@ -216,14 +225,27 @@ void Bridge::take_snapshot()
 void Bridge::update_properties()
 {
     std::unique_ptr<Snapshot> s;
+    bool current = false;  // the render thread has run every command queued so far
     {
         std::lock_guard lock(mutex_);
         if (snapshot_version_ == shown_version_) return;
         shown_version_ = snapshot_version_;
         s = std::make_unique<Snapshot>(*snapshot_);
+        current = s->seq == posted_seq_;
+    }
+    // Changes made elsewhere (keys, presets, the engine) come in from the snapshot; while commands are still queued
+    // it is older than the GUI's copy.
+    if (current) {
+        const Edited& e = s->edited;
+        const bool settings = e.settings != gui_.settings;
+        const bool controls = e.volume != gui_.volume || e.muted != gui_.muted || e.audio_delay != gui_.audio_delay || e.split != gui_.split;
+        if (settings || controls) {
+            gui_ = e;
+            edited(settings, controls);
+        }
     }
     const nitid::Stats& st = s->stats;
-    const nitid::Settings& cfg = s->settings;
+    const nitid::Settings& cfg = s->edited.settings;
 
     // Status texts, worded as in nitid's settings panel.
     auto f2 = [](double v) { return std::format("{:.2f}", v); };
@@ -294,10 +316,6 @@ void Bridge::update_properties()
               {"audio", q(s->audio)},
               {"sourceName", q(s->source_name)},
               {"error", q(s->error)},
-              {"volume", s->volume},
-              {"muted", s->muted},
-              {"audioDelayMs", s->audio_delay * 1000},
-              {"compareSplit", s->split},
               {"recording", st.recording},
               {"recordS", st.record_s},
               {"recordPath", q(st.record_path)},
@@ -322,22 +340,46 @@ void Bridge::update_properties()
               {"cameraText", q(camera)},
               {"statsLines", stat_lines}};
 
-    const nitid::Adjust& ad = cfg.adjust;
-    settings_ = {{"upscaler", int(cfg.upscaler)},
-                 {"vsrQuality", int(cfg.super_res_quality)},
-                 {"dlssPreset", int(cfg.dlss_preset)},
-                 {"sharpness", cfg.sharpness},
-                 {"cleanup", int(cfg.cleanup)},
-                 {"cleanupStrength", int(cfg.cleanup_strength)},
-                 {"enhance", int(cfg.enhance)},
-                 {"placement", int(cfg.dlss5_placement)},
-                 {"frameGen", int(cfg.frame_gen)},
-                 {"fgQuality", int(cfg.frame_gen_quality)},
-                 {"dlssFgMode", int(cfg.dlss_frame_gen_mode)},
-                 {"multiplier", cfg.frame_gen_multiplier},
-                 {"sceneCuts", cfg.scene_cut_detection},
-                 {"compare", cfg.compare},
-                 {"liveMode", int(cfg.live_mode)},
+    emit stateChanged();
+}
+
+void Bridge::edited(bool settings, bool controls)
+{
+    settings_dirty_ |= settings;
+    controls_dirty_ |= controls;
+    if (!flush_pending_ && (settings_dirty_ || controls_dirty_)) {
+        flush_pending_ = true;
+        QMetaObject::invokeMethod(this, &Bridge::flush_edits, Qt::QueuedConnection);  // once for a burst of mouse moves
+    }
+}
+
+void Bridge::flush_edits()
+{
+    flush_pending_ = false;
+    if (controls_dirty_) {
+        controls_dirty_ = false;
+        controls_ = {{"compareSplit", gui_.split}, {"volume", gui_.volume}, {"muted", gui_.muted}, {"audioDelayMs", gui_.audio_delay * 1000}};
+        emit controlsChanged();
+    }
+    if (!settings_dirty_) return;
+    settings_dirty_ = false;
+    const nitid::Settings& g = gui_.settings;
+    const nitid::Adjust& ad = g.adjust;
+    settings_ = {{"upscaler", int(g.upscaler)},
+                 {"vsrQuality", int(g.super_res_quality)},
+                 {"dlssPreset", int(g.dlss_preset)},
+                 {"sharpness", g.sharpness},
+                 {"cleanup", int(g.cleanup)},
+                 {"cleanupStrength", int(g.cleanup_strength)},
+                 {"enhance", int(g.enhance)},
+                 {"placement", int(g.dlss5_placement)},
+                 {"frameGen", int(g.frame_gen)},
+                 {"fgQuality", int(g.frame_gen_quality)},
+                 {"dlssFgMode", int(g.dlss_frame_gen_mode)},
+                 {"multiplier", g.frame_gen_multiplier},
+                 {"sceneCuts", g.scene_cut_detection},
+                 {"compare", g.compare},
+                 {"liveMode", int(g.live_mode)},
                  {"aa", int(ad.anti_alias)},
                  {"sharpen", ad.sharpen},
                  {"brightness", ad.brightness},
@@ -348,10 +390,10 @@ void Bridge::update_properties()
                  {"lut", q(ad.lut)},
                  {"lutStrength", ad.lut_strength},
                  {"adjustDefault", ad == nitid::Adjust{}},
-                 {"layerCount", std::clamp(cfg.dlss5_layer_count, 1, nitid::kMaxDlss5Layers)}};
+                 {"layerCount", std::clamp(g.dlss5_layer_count, 1, nitid::kMaxDlss5Layers)}};
     layers_.clear();
-    for (int i = 0; i < std::clamp(cfg.dlss5_layer_count, 1, nitid::kMaxDlss5Layers); ++i) {
-        const nitid::Dlss5Layer& l = cfg.dlss5_layers[size_t(i)];
+    for (int i = 0; i < std::clamp(g.dlss5_layer_count, 1, nitid::kMaxDlss5Layers); ++i) {
+        const nitid::Dlss5Layer& l = g.dlss5_layers[size_t(i)];
         layers_.append(QVariantMap{{"enabled", l.enabled},
                                    {"style", int(l.style)},
                                    {"intensity", l.intensity},
@@ -362,7 +404,7 @@ void Bridge::update_properties()
                                    {"light", l.light},
                                    {"colour", l.colour}});
     }
-    emit stateChanged();
+    emit settingsChanged();
 }
 
 void Bridge::app_action(Action a)
@@ -434,22 +476,32 @@ void Bridge::seek(double s)
 
 void Bridge::setVolume(double g)
 {
-    post([g](Player& p) { p.engine().set_volume(float(std::clamp(g, 0.0, 2.0))); });
+    const float v = float(std::clamp(g, 0.0, 2.0));
+    gui_.volume = v;
+    edited(false, true);
+    post([v](Player& p) { p.engine().set_volume(v); });
 }
 
 void Bridge::setMuted(bool m)
 {
+    gui_.muted = m;
+    edited(false, true);
     post([m](Player& p) { p.engine().set_muted(m); });
 }
 
 void Bridge::setAudioDelayMs(double ms)
 {
+    gui_.audio_delay = ms / 1000;
+    edited(false, true);
     post([ms](Player& p) { p.engine().set_audio_delay(ms / 1000); });
 }
 
 void Bridge::setCompareSplit(double v)
 {
-    post([v](Player& p) { p.engine().set_compare_split(float(std::clamp(v, 0.0, 1.0))); });
+    const float split = float(std::clamp(v, 0.0, 1.0));
+    gui_.split = split;
+    edited(false, true);
+    post([split](Player& p) { p.engine().set_compare_split(split); });
 }
 
 void Bridge::openFile(const QUrl& file)
@@ -461,15 +513,17 @@ void Bridge::openFile(const QUrl& file)
 void Bridge::setLut(const QUrl& file)
 {
     const std::string path = file.isEmpty() ? std::string() : (file.isLocalFile() ? file.toLocalFile() : file.toString()).toStdString();
-    post([path](Player& p) { p.set_lut(path); });
+    edit_settings([path](nitid::Settings& s) { s.adjust.lut = path; });
 }
 
 void Bridge::edit_settings(std::function<void(nitid::Settings&)> f)
 {
-    post([f = std::move(f)](Player& p) {
-        f(p.settings());
-        p.apply_settings();
-    });
+    // The same edit on the GUI's copy (shown at once) and on the player's settings (render thread). Not a copy of the
+    // whole settings: a key pressed meanwhile may have changed others there.
+    nitid::Settings before = gui_.settings;
+    f(gui_.settings);
+    if (before != gui_.settings) edited(true, false);
+    post([f = std::move(f)](Player& p) { f(p.settings()); }, true);
 }
 
 void Bridge::setSetting(const QString& key, const QVariant& value)
