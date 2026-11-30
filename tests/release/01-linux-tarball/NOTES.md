@@ -185,6 +185,24 @@ Found while building: Ubuntu 24.04's Vulkan headers only know the old name of th
 - **Checked on old releases:** it said "changed" for 0.10.2 (against v0.10.1) and "unchanged" for 0.10.1 (against
   v0.10.0).
 
+## 0.11.0 (2026-11-30)
+
+[output-2026-11-30-v0.11.0.md](output-2026-11-30-v0.11.0.md) (`--no-build`; the tarball was built just before with
+`packaging/linux/docker-build.sh`, 39 MB). New: subtitles; libass 0.17.4, FriBidi 1.0.16 and HarfBuzz 11.2.1 are
+bundled.
+- **Same as 0.10.2:** identical frames to the developer build in all seven jobs (the same 14 hashes as 0.10.0 to
+  0.10.2), and the same host libraries (fontconfig and FreeType were already needed; libass and its two libraries are
+  in `lib/`).
+- **Pacing:** every playback row at 165 fps with 0-1 missed refreshes. nitid-qt's picture is bit for bit the
+  tarball nitid's, with no Qt warnings.
+- **Subtitles (new row):** the MKV's ASS track (its own fonts, a sign at the top) at 6 s. The tarball, with the
+  bundled libass 0.17.4, gives a picture **identical bit for bit** to the developer build's (Arch's libass 0.17.5).
+  `nitid-cli export --sub-track 2` burns it in (48 frames).
+- **Camera:** the row was skipped (no "Nitid Camera" device loaded; never a password).
+- **"Camera setup CHANGED" was a false alarm:** the change check matched the new subtitle checkbox "In recordings
+  and the camera" in `player_ui.cpp`. `camera_setup.*` and the camera code didn't change, so the password prompt
+  test wasn't needed.
+
 ## Findings
 
 - **The DLSS runtime comes from NVIDIA's GitHub SDK repository** (raw files at a pinned tag, SHA-256 checked by
