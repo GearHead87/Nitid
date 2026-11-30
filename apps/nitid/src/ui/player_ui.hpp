@@ -22,6 +22,10 @@ struct UiActions {
     bool toggle_fullscreen = false;
     bool toggle_record = false;      // start / stop recording
     bool toggle_camera = false;      // virtual camera on / off
+    int select_subtitle = -2;        // >= -1: show this subtitle track (-1: off)
+    bool open_subtitle = false;      // choose a subtitle file
+    bool subtitle_style_changed = false;  // apply subtitle_style()
+    bool subtitle_languages_changed = false;  // apply subtitle_languages()
     bool settings_changed = false;   // apply PlayerUi's copy of the settings
     bool quit = false;
 };
@@ -29,6 +33,7 @@ struct UiActions {
 struct UiState {
     bool visible = true;         // Tab hides everything
     bool show_settings = false;
+    bool show_subtitles = false;
     bool show_stats = false;
     bool show_help = false;
 };
@@ -43,6 +48,11 @@ public:
     UiState& state() { return state_; }
     void set_keys(const KeyMap* keys) { keys_ = keys; }  // for the help panel
     // A short message shown at the top of the window for a few seconds ("preset: Film", "recording ...").
+    // Subtitles: the tracks, the one shown, the style and the preferred languages (the panel edits copies).
+    void set_subtitles(std::vector<nitid::SubtitleTrack> tracks, int selected, const nitid::SubtitleStyle& style,
+                       const std::vector<std::string>& languages);
+    const nitid::SubtitleStyle& subtitle_style() const { return sub_style_; }
+    std::vector<std::string> subtitle_languages() const;
     // The virtual camera's status when it isn't sending (Player::camera_note) and whether a password prompt is open.
     void set_camera_status(std::string note, bool pending) { camera_note_ = std::move(note), camera_pending_ = pending; }
     void notice(std::string text, double now_s) { notice_ = std::move(text), notice_until_s_ = now_s + 2.5; }
@@ -52,6 +62,7 @@ private:
     void settings_panel(nitid::Engine& e, nitid::Settings& s, const nitid::Stats& st, UiActions& a);
     void stats_panel(const nitid::SourceInfo& src, const nitid::Stats& st, const nitid::Settings& s);
     void help_panel();
+    void subtitle_panel(UiActions& a);
     void compare_overlay(nitid::Engine& e, const nitid::Stats& st);
     void presets_section(nitid::Settings& s);
 
@@ -61,6 +72,12 @@ private:
     double last_seek_s_ = -1;  // throttles seeking while the seek bar is dragged
     const KeyMap* keys_ = nullptr;
     std::string notice_;
+    std::vector<nitid::SubtitleTrack> sub_tracks_;
+    int sub_selected_ = -1;
+    nitid::SubtitleStyle sub_style_;
+    char sub_langs_[128] = {};
+    bool sub_langs_editing_ = false;
+    std::vector<std::string> fonts_;  // read when the panel opens
     std::string camera_note_;
     bool camera_pending_ = false;
     double notice_until_s_ = 0;

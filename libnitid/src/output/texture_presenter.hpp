@@ -10,9 +10,11 @@
 // buffers rotate over kSlots frames so a frame still on the GPU (the app has up to 2 in flight) is never
 // overwritten; the target image is written and read on one queue, ordered by barriers.
 #include "output/presenter.hpp"
+#include "output/subtitle_layer.hpp"
 #include "output/video_blit.hpp"
 
 #include <array>
+#include <memory>
 #include <cstdint>
 #include <string>
 
@@ -66,6 +68,8 @@ private:
     VkCommandBuffer cmd_ = VK_NULL_HANDLE;
     VkImage target_ = VK_NULL_HANDLE;
     VkDeviceMemory target_mem_ = VK_NULL_HANDLE;
+    VkImageView target_view_ = VK_NULL_HANDLE;
+    std::unique_ptr<SubtitleLayer> subtitle_layer_;  // created with the first subtitles
     std::array<Slot, kSlots> slots_;
     uint64_t frame_ = 0;
     pipeline::Rect video_rect_;

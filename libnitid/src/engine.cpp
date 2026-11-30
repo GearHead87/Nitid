@@ -19,6 +19,7 @@
 #include "pipeline/frame_clock.hpp"
 #include "pipeline/pipeline.hpp"
 #include "pipeline/render_ahead.hpp"
+#include "subtitles/subtitle_renderer.hpp"
 #include "vfx/vfx_api.hpp"
 
 #include <algorithm>
@@ -76,6 +77,46 @@ struct Engine::Impl {
     RecordResult last_record;
     std::unique_ptr<output::V4l2Camera> camera;
     std::string camera_note;
+
+    // Subtitles (0.11)
+    static constexpr int kExternalId = 1000;          // external files' track ids start here
+    std::unique_ptr<subs::Renderer> subs;              // created when a track is first shown
+    std::vector<subs::Font> sub_fonts;                 // the file's attached fonts
+    std::vector<SubtitleTrack> sub_tracks;             // the file's, then external ones
+    std::vector<subs::ExternalSubtitles> sub_files;    // external: id = kExternalId + index
+    std::shared_ptr<subs::Decoder> sub_decoder;        // the shown embedded track's (fed by the demuxer)
+    int sub_selected = -1;
+    SubtitleStyle sub_style;
+
+    input::FfmpegFileSource* file_source()
+    {
+        return source && !capture ? static_cast<input::FfmpegFileSource*>(source.get()) : nullptr;
+    }
+    void clear_subtitles()
+    {
+        if (auto* f = file_source()) f->stop_subtitles();
+        sub_decoder.reset();
+        if (subs) subs->clear_track();
+        sub_selected = -1;
+        sub_tracks.clear();
+        sub_files.clear();
+        sub_fonts.clear();
+    }
+    // The subtitles for a frame of video time t (s) whose picture (`picture` pixels) is shown fitted into `frame`;
+    // nullptr when there are none.
+    const subs::Image* subtitles_for(subs::Renderer::View view, double t, Size frame, Size picture)
+    {
+        if (!subs || sub_selected < 0 || !frame.w || !picture.w) return nullptr;
+        if (sub_decoder) {
+            std::vector<subs::TextEvent> text;
+            std::vector<subs::BitmapEvent> bitmaps;
+            sub_decoder->take(text, bitmaps);
+            if (!text.empty() || !bitmaps.empty()) subs->add(std::move(text), std::move(bitmaps));
+        }
+        const pipeline::Rect r = pipeline::centre(pipeline::fit(picture, frame), frame);
+        const subs::Image& img = subs->render(view, t, frame, r);
+        return img.empty() ? nullptr : &img;
+    }
 
     void camera_frame(CUdeviceptr ptr, Size size, double t)
     {
@@ -334,6 +375,8 @@ SourceInfo Engine::open_file(const std::string& path, const OpenOptions& options
     input::GpuDecode gd{m.cuda->ctx, m.kernels.get()};
     auto file = std::make_unique<input::FfmpegFileSource>(path, options, int(m.cuda->device), &gd);
     file->set_scene_cut_detection(m.settings.scene_cut_detection);
+    m.sub_tracks = file->subtitle_tracks(&m.sub_fonts);
+    if (m.subs) m.subs->add_fonts(m.sub_fonts);
     m.source = std::move(file);
     m.pipe = std::make_unique<pipeline::Pipeline>(*m.cuda, m.vfx, m.caps.super_res, m.caps.frame_gen, m.gpu_extras());
     m.pipe->set_source(m.source.get());
@@ -402,6 +445,7 @@ void Engine::close_source()
 {
     Impl& m = *impl_;
     if (m.recorder || m.record_pending) stop_recording();
+    m.clear_subtitles();
     m.source_path.clear();
     m.capture = nullptr;
     m.ahead.reset();
@@ -546,6 +590,73 @@ void Engine::seek(double seconds)
 
 double Engine::position() const noexcept { return impl_->position_s; }
 
+std::vector<SubtitleTrack> Engine::subtitle_tracks() const { return impl_->sub_tracks; }
+
+int Engine::load_subtitle_file(const std::string& path)
+{
+    Impl& m = *impl_;
+    if (!m.file_source()) throw Error("subtitles need a video file (not live input)");
+    const auto& info = m.source->info();
+    auto x = subs::load_external(path, m.sub_style.encoding, int(info.width), int(info.height));
+    // The same file again (another encoding): replaces it, and shows the new text if it was shown.
+    for (size_t i = 0; i < m.sub_files.size(); ++i) {
+        if (m.sub_files[i].track.path != path) continue;
+        x.track.id = Impl::kExternalId + int(i);
+        for (auto& t : m.sub_tracks)
+            if (t.id == x.track.id) t = x.track;
+        m.sub_files[i] = std::move(x);
+        if (m.sub_selected == Impl::kExternalId + int(i)) select_subtitle(m.sub_selected);
+        return Impl::kExternalId + int(i);
+    }
+    x.track.id = Impl::kExternalId + int(m.sub_files.size());
+    m.sub_tracks.push_back(x.track);
+    m.sub_files.push_back(std::move(x));
+    return m.sub_tracks.back().id;
+}
+
+void Engine::select_subtitle(int id)
+{
+    Impl& m = *impl_;
+    auto* file = m.file_source();
+    if (file) file->stop_subtitles();
+    m.sub_decoder.reset();
+    if (m.subs) m.subs->clear_track();
+    m.sub_selected = -1;
+    if (id < 0 || !file) return;
+    if (!m.subs) {
+        m.subs = std::make_unique<subs::Renderer>();
+        m.subs->add_fonts(m.sub_fonts);
+    }
+    m.subs->set_style(m.sub_style);
+    const auto& info = m.source->info();
+    if (id >= Impl::kExternalId) {
+        const size_t i = size_t(id - Impl::kExternalId);
+        if (i >= m.sub_files.size()) throw Error(std::format("no subtitle track {}", id));
+        const auto& x = m.sub_files[i];
+        m.subs->set_track(x.format, int(info.width), int(info.height));
+        m.subs->add(x.text, x.bitmaps);
+        m.sub_selected = id;
+        return;
+    }
+    auto d = file->start_subtitles(id);
+    if (!d) throw Error(std::format("no subtitle track {}", id));
+    m.sub_decoder = d;
+    m.subs->set_track(d->format(), int(info.width), int(info.height));
+    m.sub_selected = id;
+    // The demuxer has read past the lines around now: read them again from here (not while recording: a seek ends it).
+    if (!(m.presenter && (m.recorder || m.record_pending))) seek(m.position_s);
+}
+
+int Engine::subtitle() const noexcept { return impl_->sub_selected; }
+
+void Engine::set_subtitle_style(const SubtitleStyle& style)
+{
+    impl_->sub_style = style;
+    if (impl_->subs) impl_->subs->set_style(style);
+}
+
+const SubtitleStyle& Engine::subtitle_style() const noexcept { return impl_->sub_style; }
+
 void Engine::attach_window(const WindowTarget& target)
 {
     Impl& m = *impl_;
@@ -608,6 +719,7 @@ bool Engine::render_frame()
     Impl& m = *impl_;
     if (!m.presenter) throw Error("render_frame() needs attach_window() first");
     m.cuda->make_current();
+    m.presenter->set_subtitles(nullptr);
     if (!m.source) {
         m.presenter->present(0, {});
         return true;
@@ -653,8 +765,10 @@ bool Engine::render_frame()
         auto when = std::chrono::steady_clock::now() + std::chrono::duration<double>(m.presenter->display_latency_s());
         m.audio->sync(pos / fps, std::chrono::duration_cast<std::chrono::nanoseconds>(when.time_since_epoch()).count());
     }
+    m.presenter->set_subtitles(m.subtitles_for(subs::Renderer::Window, f->pos / fps, m.presenter->window_size(), f->size));
     m.output_ms.add(m.settings.compare ? m.presenter->present(f->ptr, f->size, f->orig, f->orig_size, m.compare_split)
                                        : m.presenter->present(f->ptr, f->size));
+    m.presenter->set_subtitles(nullptr);
     if (m.recorder || m.record_pending) {
         // (the nominal rate is only a hint for the file's header: frames carry their own times)
         const double nominal = m.settings.frame_gen == FrameGen::Off  ? fps
@@ -709,7 +823,11 @@ bool Engine::end_of_source()
     }
     // Keep showing the last frame (and the app's overlay) until the app seeks or closes.
     auto last = m.ahead->shown();
+    if (last)
+        m.presenter->set_subtitles(m.subtitles_for(subs::Renderer::Window, last->pos / m.source->info().fps,
+                                                   m.presenter->window_size(), last->size));
     m.presenter->present(last ? last->ptr : 0, last ? last->size : pipeline::Size{});
+    m.presenter->set_subtitles(nullptr);
     if (m.camera && last) m.camera_frame(last->ptr, last->size, Impl::wall_s());
     return false;
 }

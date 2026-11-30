@@ -184,6 +184,7 @@ UiActions PlayerUi::draw(nitid::Engine& e, nitid::Settings& s, const nitid::Sour
     if (src && s.compare) compare_overlay(e, st);
     if (state_.show_settings) settings_panel(e, s, st, a);
     else presets_loaded_ = false;  // read the preset folder again next time the panel opens
+    if (state_.show_subtitles && src && !src->live) subtitle_panel(a);
     if (state_.show_stats && src) stats_panel(*src, st, s);
     if (state_.show_help) help_panel();
     return a;
@@ -247,8 +248,8 @@ void PlayerUi::control_bar(nitid::Engine& e, const nitid::SourceInfo& src, bool 
     const float vol_w = ImGui::GetFontSize() * 6;
     const float btn = ImGui::GetFrameHeight();
     auto text_btn_w = [&](const char* t) { return ImGui::CalcTextSize(t).x + style.FramePadding.x * 2; };
-    const float right = text_btn_w("Mute") + vol_w + text_btn_w("REC 00:00") + text_btn_w("Settings") + text_btn_w("Stats") +
-                        text_btn_w("?") + text_btn_w(fullscreen ? "Window" : "Fullscreen") + style.ItemSpacing.x * 7;
+    const float right = text_btn_w("Mute") + vol_w + text_btn_w("REC 00:00") + text_btn_w("Subtitles") + text_btn_w("Settings") +
+                        text_btn_w("Stats") + text_btn_w("?") + text_btn_w(fullscreen ? "Window" : "Fullscreen") + style.ItemSpacing.x * 8;
     float bar_w = ImGui::GetContentRegionAvail().x - right;
     if (dur > 0 && bar_w > btn * 3) {
         float p = float(pos);
@@ -281,6 +282,14 @@ void PlayerUi::control_bar(nitid::Engine& e, const nitid::SourceInfo& src, bool 
     if (!src.has_audio && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("No sound: %s", src.audio.c_str());
     ImGui::SameLine();
     record_button(e.stats(), a);
+    ImGui::SameLine();
+    if (ImGui::Button("Subtitles")) state_.show_subtitles = !state_.show_subtitles;
+    if (ImGui::IsItemHovered()) {
+        std::string tip = "Subtitle tracks, files, timing and look (T)";
+        for (const auto& t : sub_tracks_)
+            if (t.id == sub_selected_) tip += "\nShowing: " + nitid::subtitle_track_label(t);
+        ImGui::SetTooltip("%s", tip.c_str());
+    }
     ImGui::SameLine();
     if (ImGui::Button("Settings")) state_.show_settings = !state_.show_settings;
     ImGui::SameLine();
@@ -670,6 +679,150 @@ void PlayerUi::compare_overlay(nitid::Engine& e, const nitid::Stats& st)
     };
     label("Original", x - ImGui::CalcTextSize("Original").x - pad * 1.5f);
     label("Nitid", x + pad * 1.5f);
+}
+
+void PlayerUi::set_subtitles(std::vector<nitid::SubtitleTrack> tracks, int selected, const nitid::SubtitleStyle& style,
+                             const std::vector<std::string>& languages)
+{
+    sub_tracks_ = std::move(tracks);
+    sub_selected_ = selected;
+    sub_style_ = style;
+    if (!sub_langs_editing_) {
+        std::string l;
+        for (const auto& x : languages) l += (l.empty() ? "" : ", ") + x;
+        std::snprintf(sub_langs_, sizeof sub_langs_, "%s", l.c_str());
+    }
+}
+
+std::vector<std::string> PlayerUi::subtitle_languages() const
+{
+    std::vector<std::string> out;
+    std::string cur;
+    for (const char* p = sub_langs_;; ++p) {
+        if (*p == ',' || *p == ' ' || *p == '\0') {
+            if (!cur.empty()) out.push_back(cur);
+            cur.clear();
+            if (*p == '\0') break;
+        } else {
+            cur += *p;
+        }
+    }
+    return out;
+}
+
+// RRGGBBAA <-> ImGui colour.
+static bool colour_edit(const char* label, uint32_t& c)
+{
+    float f[4] = {float(c >> 24) / 255, float((c >> 16) & 255) / 255, float((c >> 8) & 255) / 255, float(c & 255) / 255};
+    if (!ImGui::ColorEdit4(label, f, ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_NoInputs)) return false;
+    auto b = [](float v) { return uint32_t(std::lround(std::clamp(v, 0.0f, 1.0f) * 255)); };
+    c = b(f[0]) << 24 | b(f[1]) << 16 | b(f[2]) << 8 | b(f[3]);
+    return true;
+}
+
+void PlayerUi::subtitle_panel(UiActions& a)
+{
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const float fs = ImGui::GetFontSize();
+    ImGui::SetNextWindowPos(ImVec2(vp->Size.x - fs * 26, fs), ImGuiCond_FirstUseEver, ImVec2(1, 0));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(fs * 24, 0), ImVec2(fs * 24, FLT_MAX));
+    if (!ImGui::Begin("Subtitles", &state_.show_subtitles, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::End();
+        return;
+    }
+    nitid::SubtitleStyle& s = sub_style_;
+    const nitid::SubtitleStyle before = s;
+
+    ImGui::SeparatorText("Track");
+    std::string current = "Off";
+    for (const auto& t : sub_tracks_)
+        if (t.id == sub_selected_) current = nitid::subtitle_track_label(t);
+    if (ImGui::BeginCombo("Track", current.c_str())) {
+        if (ImGui::Selectable("Off", sub_selected_ < 0)) a.select_subtitle = -1;
+        for (const auto& t : sub_tracks_) {
+            const std::string label = nitid::subtitle_track_label(t) + "##" + std::to_string(t.id);
+            if (ImGui::Selectable(label.c_str(), t.id == sub_selected_)) a.select_subtitle = t.id;
+        }
+        ImGui::EndCombo();
+    }
+    if (ImGui::Button("Load file...")) a.open_subtitle = true;
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("SRT, ASS / SSA, WebVTT, MicroDVD, PGS (.sup), VobSub (.idx). Or drop one on the window.");
+    ImGui::SameLine();
+    ImGui::Checkbox("Show (Y)", &s.visible);
+    if (sub_tracks_.empty()) dim_text("This video has no subtitles: load a file, or drop one on the window.");
+
+    ImGui::SeparatorText("Timing");
+    float delay = float(s.delay_s * 1000);
+    if (ImGui::SliderFloat("Delay", &delay, -10000, 10000, "%+.0f ms")) s.delay_s = std::round(delay) / 1000;
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("+ = the subtitles come later. Keys: - / = move them by 100 ms. Ctrl+click to type.");
+    if (ImGui::Button("-100 ms")) s.delay_s = std::round(s.delay_s * 1000 - 100) / 1000;
+    ImGui::SameLine();
+    if (ImGui::Button("+100 ms")) s.delay_s = std::round(s.delay_s * 1000 + 100) / 1000;
+    ImGui::SameLine();
+    if (ImGui::Button("Reset##delay")) s.delay_s = 0;
+
+    ImGui::SeparatorText("Text");
+    if (ImGui::BeginCombo("Font", s.font.c_str())) {
+        if (fonts_.empty()) fonts_ = nitid::font_families();
+        for (const auto& f : fonts_)
+            if (ImGui::Selectable(f.c_str(), f == s.font)) s.font = f;
+        ImGui::EndCombo();
+    }
+    float size = float(s.size);
+    if (ImGui::SliderFloat("Size", &size, 20, 120, "%.0f")) s.size = std::round(size);
+    ImGui::Checkbox("Bold", &s.bold);
+    ImGui::SameLine();
+    colour_edit("Colour", s.colour);
+
+    ImGui::SeparatorText("Readability");
+    ImGui::Checkbox("Background box", &s.background);
+    if (s.background) {
+        ImGui::SameLine();
+        colour_edit("Box colour", s.background_colour);
+    } else {
+        float o = float(s.outline);
+        if (ImGui::SliderFloat("Outline", &o, 0, 10, "%.1f")) s.outline = std::round(o * 2) / 2;
+        ImGui::SameLine();
+        colour_edit("##outline_colour", s.outline_colour);
+        float sh = float(s.shadow);
+        if (ImGui::SliderFloat("Shadow", &sh, 0, 10, "%.1f")) s.shadow = std::round(sh * 2) / 2;
+        ImGui::SameLine();
+        colour_edit("##shadow_colour", s.shadow_colour);
+    }
+
+    ImGui::SeparatorText("Position");
+    float pos = float(s.position);
+    if (ImGui::SliderFloat("Height", &pos, 0, 50, "%.0f%%")) s.position = std::round(pos);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Distance of the lowest line from the bottom of the picture");
+    ImGui::Checkbox("Allow in the black bars", &s.use_black_bars);
+
+    ImGui::SeparatorText("Styled subtitles (ASS / SSA)");
+    ImGui::Checkbox("Use my style instead of the file's", &s.own_style_for_ass);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Off: the file's own fonts and colours (size and height still apply). Signs placed by the file keep their look.");
+
+    ImGui::SeparatorText("Files and languages");
+    const auto& encs = nitid::subtitle_encodings();
+    if (ImGui::BeginCombo("Encoding", s.encoding == "auto" ? "Auto (UTF-8 / UTF-16, else Windows-1252)" : s.encoding.c_str())) {
+        for (const auto& e : encs)
+            if (ImGui::Selectable(e == "auto" ? "Auto (UTF-8 / UTF-16, else Windows-1252)" : e.c_str(), e == s.encoding)) s.encoding = e;
+        ImGui::EndCombo();
+    }
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("For subtitle files with wrong letters: the file shown is read again in this encoding");
+    ImGui::InputTextWithHint("Languages", "e.g. en, bn", sub_langs_, sizeof sub_langs_);
+    sub_langs_editing_ = ImGui::IsItemActive();
+    if (ImGui::IsItemDeactivatedAfterEdit()) a.subtitle_languages_changed = true;
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Preferred subtitle languages, in order: picked when a video opens");
+    ImGui::Checkbox("In recordings and the camera", &s.burn_in);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Also draw the subtitles into recordings (F9) and the virtual camera (F10)");
+
+    if (ImGui::Button("Reset the look")) {
+        nitid::SubtitleStyle d;
+        d.visible = s.visible, d.delay_s = s.delay_s, d.encoding = s.encoding, d.burn_in = s.burn_in;
+        s = d;
+    }
+    if (!(s == before)) a.subtitle_style_changed = true;
+    ImGui::End();
 }
 
 void PlayerUi::help_panel()

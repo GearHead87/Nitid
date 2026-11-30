@@ -46,6 +46,15 @@ int parse_app_options(int argc, char** argv, std::string_view app_name, AppOptio
                     ->expected(0, 1);
     std::string camera_size = "1920x1080";
     cli.add_option("--camera-size", camera_size, "Virtual camera size WxH (the picture is scaled to fit)")->capture_default_str();
+    cli.add_option("--sub", o.sub_files, "Subtitle file(s) to load with the video (.srt .ass .ssa .vtt .sub .sup .idx)")
+        ->expected(1, -1);
+    cli.add_option("--sub-track", o.sub_track,
+                   "Subtitle track: off, a number (1 = the first in the list), or a language (en, bn ...); default: by --sub-lang");
+    auto* sub_lang = cli.add_option("--sub-lang", o.sub_langs, "Preferred subtitle languages, in order (e.g. en,bn); default: subtitles.conf")
+                         ->delimiter(',');
+    auto* sub_delay = cli.add_option("--sub-delay", o.sub_delay_ms, "Subtitle delay in ms (+ = later)");
+    cli.add_option("--sub-style", o.sub_style, "Subtitle style, KEY=VALUE as in subtitles.conf (size=60, colour=FFFF00FF, font=...)")
+        ->expected(1, -1);
     cli.add_option("--pipewire", o.pipewire, "Live input from a PipeWire video node (id, name or serial) instead of a file");
     cli.add_option("--start", o.start_s, "Start at this time in seconds");
     cli.add_flag("!--no-audio", o.open.audio, "Play without sound");
@@ -56,8 +65,8 @@ int parse_app_options(int argc, char** argv, std::string_view app_name, AppOptio
     std::string ui = "auto";
     cli.add_option("--ui", ui, "On-screen controls: on, off, auto (off when --capture-at is used)")
         ->check(CLI::IsMember({"on", "off", "auto"}));
-    cli.add_option("--test-panel", o.test_panels, "Tests: open panels at start (settings, stats, help)")
-        ->check(CLI::IsMember({"settings", "stats", "help"}));
+    cli.add_option("--test-panel", o.test_panels, "Tests: open panels at start (settings, subtitles, stats, help)")
+        ->check(CLI::IsMember({"settings", "subtitles", "stats", "help"}));
     cli.add_flag("!--sw-decode", o.open.hw_decode, "Decode in software instead of NVDEC");
     cli.add_option("--source-step", o.open.source_step,
                    "Use only every Nth frame of the file (tests: frame gen rebuilds the dropped ones)")
@@ -88,6 +97,8 @@ int parse_app_options(int argc, char** argv, std::string_view app_name, AppOptio
     }
 
     o.ui = ui == "on" ? 1 : ui == "off" ? 0 : -1;
+    o.sub_langs_given = sub_lang->count() > 0;
+    o.sub_delay_given = sub_delay->count() > 0;
     {
         const bool compare = o.settings.compare;
         if (std::string err = settings_opts.build(o.settings); !err.empty()) {

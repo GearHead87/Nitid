@@ -77,6 +77,7 @@ void App::show_open_dialog(FileKind kind)
         {"All files", "*"},
     };
     static const SDL_DialogFileFilter luts[] = {{"3D LUTs (.cube)", "cube"}, {"All files", "*"}};
+    static const SDL_DialogFileFilter subs[] = {{"Subtitles", "srt;ass;ssa;vtt;sub;sup;idx"}, {"All files", "*"}};
     dialog_kind_ = kind;
     SDL_ShowOpenFileDialog(
         [](void* self, const char* const* files, int) {
@@ -87,7 +88,7 @@ void App::show_open_dialog(FileKind kind)
             e.user.data1 = SDL_strdup(files[0]);
             SDL_PushEvent(&e);
         },
-        this, window_, kind == FileKind::Lut ? luts : videos, 2, nullptr, false);
+        this, window_, kind == FileKind::Lut ? luts : kind == FileKind::Subtitle ? subs : videos, 2, nullptr, false);
 }
 
 void App::update_title()
@@ -103,6 +104,7 @@ void App::app_action(Action a)
         case Action::ToggleUi: ui_.state().visible = !ui_.state().visible; break;
         case Action::ToggleStatsPanel: ui_.state().show_stats = !ui_.state().show_stats; break;
         case Action::ToggleSettingsPanel: ui_.state().show_settings = !ui_.state().show_settings; break;
+        case Action::ToggleSubtitlePanel: ui_.state().show_subtitles = !ui_.state().show_subtitles; break;
         case Action::ShowHelp: ui_.state().show_help = !ui_.state().show_help; break;
         case Action::ToggleFullscreen:
             fullscreen_ = !fullscreen_;
@@ -157,6 +159,7 @@ int App::run()
     ui_.state().visible = o.ui == 1 || (o.ui == -1 && o.capture_at.empty());
     for (const auto& p : o.test_panels) {
         if (p == "settings") ui_.state().show_settings = true;
+        if (p == "subtitles") ui_.state().show_subtitles = true;
         if (p == "stats") ui_.state().show_stats = true;
         if (p == "help") ui_.state().show_help = true;
     }
@@ -174,6 +177,7 @@ int App::run()
             if (ev.type == dialog_event_) {
                 auto* path = static_cast<char*>(ev.user.data1);
                 if (dialog_kind_ == FileKind::Lut) player_->set_lut(path);
+                else if (dialog_kind_ == FileKind::Subtitle) player_->load_subtitle(path);
                 else player_->open_file(path);
                 SDL_free(path);
                 continue;
@@ -191,7 +195,11 @@ int App::run()
                         app_action(Action::ToggleFullscreen);
                     break;
                 case SDL_EVENT_DROP_FILE:
-                    if (ev.drop.data) player_->open_file(ev.drop.data);
+                    // A subtitle file goes with the video playing; anything else opens as a video.
+                    if (ev.drop.data && nitid_app::Player::is_subtitle_file(ev.drop.data) && player_->has_source())
+                        player_->load_subtitle(ev.drop.data);
+                    else if (ev.drop.data)
+                        player_->open_file(ev.drop.data);
                     break;
                 case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
                 case SDL_EVENT_WINDOW_DISPLAY_CHANGED: sync_display(); break;
@@ -203,6 +211,7 @@ int App::run()
         // On-screen controls for this frame.
         overlay_->begin_frame();
         ui_.set_camera_status(player_->camera_note(), player_->camera_pending());
+        ui_.set_subtitles(player_->subtitle_tracks(), player_->subtitle(), player_->subtitle_style(), player_->subtitle_languages());
         UiActions ua = ui_.draw(engine, player_->settings(), player_->source(), player_->ended(), fullscreen_, now, player_->error());
         overlay_->end_frame();
         if (ua.settings_changed) player_->apply_settings();
@@ -212,6 +221,10 @@ int App::run()
         if (ua.toggle_fullscreen) app_action(Action::ToggleFullscreen);
         if (ua.toggle_record) player_->toggle_record();
         if (ua.toggle_camera) player_->toggle_camera();
+        if (ua.select_subtitle >= -1) player_->select_subtitle(ua.select_subtitle);
+        if (ua.open_subtitle) show_open_dialog(FileKind::Subtitle);
+        if (ua.subtitle_style_changed) player_->set_subtitle_style(ui_.subtitle_style());
+        if (ua.subtitle_languages_changed) player_->set_subtitle_languages(ui_.subtitle_languages());
         if (fullscreen_ && !ui_.controls_shown()) SDL_HideCursor();
         else SDL_ShowCursor();
 

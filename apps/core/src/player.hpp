@@ -74,6 +74,19 @@ public:
     // The camera's status line when it isn't sending: waiting for permission, the last problem, or the engine's note.
     std::string camera_note() const;
     void next_preset();
+
+    // Subtitles (0.11). The style and preferred languages come from subtitles.conf (and the command line) and are
+    // saved back when changed.
+    std::vector<nitid::SubtitleTrack> subtitle_tracks() const { return engine_->subtitle_tracks(); }
+    int subtitle() const { return engine_->subtitle(); }
+    void select_subtitle(int id);                 // -1: off
+    bool load_subtitle(const std::string& path);  // an external file; shows it. false: error() says why (notice too)
+    void cycle_subtitles();
+    const nitid::SubtitleStyle& subtitle_style() const { return sub_style_; }
+    void set_subtitle_style(const nitid::SubtitleStyle& s);
+    const std::vector<std::string>& subtitle_languages() const { return sub_langs_; }
+    void set_subtitle_languages(std::vector<std::string> langs);
+    static bool is_subtitle_file(const std::string& path);  // by extension (drag and drop)
     void set_lut(const std::string& path);
     void apply_settings();  // after changing settings()
 
@@ -92,6 +105,8 @@ private:
     void notice(const std::string& text);
     void title_changed();
     void start_camera(const std::string& device);
+    void open_subtitles(const std::string& video, bool first_file);  // after a file opened: external files, then the track
+    void save_subtitle_style();
     bool handle(Action a);  // false: not the player's
 
     using clock_type = std::chrono::steady_clock;
@@ -108,6 +123,11 @@ private:
     std::string error_;
     bool was_camera_ = false;
     CameraSetup camera_setup_;
+    nitid::SubtitleStyle sub_style_;
+    std::vector<std::string> sub_langs_;
+    bool sub_style_dirty_ = false;
+    bool first_open_ = true;  // --sub / --sub-track apply to the file from the command line
+    clock_type::time_point t_sub_saved_{};
     std::string camera_note_;  // the last setup / start problem (cleared when the camera starts)
     bool was_recording_ = false;  // to notice when the engine ends a recording (seek, size change)
     // Run state

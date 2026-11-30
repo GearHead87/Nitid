@@ -4,6 +4,7 @@
 #include <nitid/settings.hpp>
 #include <nitid/source.hpp>
 #include <nitid/stats.hpp>
+#include <nitid/subtitles.hpp>
 #include <nitid/window.hpp>
 
 #include <cstdint>
@@ -133,6 +134,23 @@ public:
     float volume() const noexcept;
     bool muted() const noexcept;
     double audio_delay() const noexcept;
+
+    // --- Subtitles (0.11) -------------------------------------------------------------------------
+    // The open file's tracks, then the files loaded with load_subtitle_file(). Live input has none.
+    std::vector<SubtitleTrack> subtitle_tracks() const;
+    // Loads an external subtitle file for the open file (text files in SubtitleStyle::encoding); returns its track id.
+    // Throws nitid::Error with the reason (not a subtitle file, wrong encoding ...). The same file again is read again
+    // (after changing the encoding) and keeps its id.
+    int load_subtitle_file(const std::string& path);
+    // Shows a track (-1: none). Choosing one of the file's tracks while playing jumps back to the current moment, so
+    // the line on screen shows at once (not while recording: that would end the recording).
+    void select_subtitle(int id);
+    int subtitle() const noexcept;  // the track shown, -1: none
+    // How subtitles look (and their delay). Window output draws them over the picture after upscaling and frame
+    // generation, at the window's resolution; recordings and the camera get them when style.burn_in; headless
+    // output (export) always gets the selected track.
+    void set_subtitle_style(const SubtitleStyle& style);
+    const SubtitleStyle& subtitle_style() const noexcept;
 
     // --- Window output -------------------------------------------------------------------------
     // Shows frames in the app's window, paced to its refresh rate (Vulkan FIFO).

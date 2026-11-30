@@ -24,7 +24,7 @@ public:
 
 private:
     void app_action(Action a);  // the actions Player hands back: quit, file dialog, fullscreen, panels
-    enum class FileKind { Video, Lut };
+    enum class FileKind { Video, Lut, Subtitle };
     void show_open_dialog(FileKind kind);
     void fit_window(const nitid::SourceInfo& src);
     void update_title();

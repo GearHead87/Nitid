@@ -11,6 +11,7 @@
 #include "gpu/kernels.hpp"
 #include "input/frame_source.hpp"
 #include "input/scene_cut.hpp"
+#include "subtitles/subtitle_source.hpp"
 
 #include <atomic>
 #include <memory>
@@ -41,6 +42,12 @@ public:
 
     void set_scene_cut_detection(bool on) { detect_cuts_ = on; }
 
+    // Subtitles (0.11): the file's tracks and fonts, and a decoder for one track that gets that track's packets from
+    // this demuxer (so the file is read once). nullptr / -1 stops it.
+    std::vector<SubtitleTrack> subtitle_tracks(std::vector<subs::Font>* fonts) const;
+    std::shared_ptr<subs::Decoder> start_subtitles(int stream_index);
+    void stop_subtitles();
+
 private:
     struct Ffmpeg;  // FFmpeg state, kept out of the header
     void start_thread();
@@ -49,6 +56,9 @@ private:
     bool convert_on_gpu(::AVFrame* fr, DecodedFrame& out);
 
     std::unique_ptr<Ffmpeg> ff_;
+    std::atomic<int> sub_stream_{-1};
+    std::mutex sub_mutex_;
+    std::shared_ptr<subs::Decoder> sub_decoder_;
     SourceInfo info_;
     OpenOptions opts_;
     BoundedQueue<DecodedFrame> queue_{4};

@@ -30,6 +30,54 @@ void print_help(const KeyMap& keys)
 
 std::string size_text(std::uint64_t bytes) { return std::format("{:.1f} MB", double(bytes) / 1e6); }
 
+std::string lower(std::string s)
+{
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    return s;
+}
+
+bool subtitle_ext(const std::filesystem::path& p)
+{
+    const std::string e = lower(p.extension().string());
+    return e == ".srt" || e == ".ass" || e == ".ssa" || e == ".vtt" || e == ".sub" || e == ".sup" || e == ".idx";
+}
+
+// Subtitle files that belong to a video: next to it with the same name at the start ("Movie.srt", "Movie.en.srt"),
+// and everything in a Subs / Subtitles folder beside it. A VobSub .sub is skipped when its .idx is there.
+std::vector<std::string> find_subtitle_files(const std::string& video)
+{
+    namespace fs = std::filesystem;
+    const fs::path v(video);
+    const std::string stem = lower(v.stem().string());
+    std::vector<fs::path> found;
+    std::error_code ec;
+    auto scan = [&](const fs::path& dir, bool any_name) {
+        for (const auto& e : fs::directory_iterator(dir, ec)) {
+            if (!e.is_regular_file(ec) || !subtitle_ext(e.path())) continue;
+            const std::string name = lower(e.path().stem().string());
+            if (any_name || name == stem || name.starts_with(stem + ".") || name.starts_with(stem + "_")) found.push_back(e.path());
+            if (found.size() >= 40) return;
+        }
+    };
+    const fs::path dir = v.has_parent_path() ? v.parent_path() : fs::path(".");
+    scan(dir, false);
+    for (const auto& e : fs::directory_iterator(dir, ec)) {
+        const std::string n = lower(e.path().filename().string());
+        if (e.is_directory(ec) && (n == "subs" || n == "subtitles" || n == "sub")) scan(e.path(), true);
+    }
+    std::sort(found.begin(), found.end());
+    std::vector<std::string> out;
+    for (const auto& f : found) {
+        if (lower(f.extension().string()) == ".sub") {
+            fs::path idx = f;
+            idx.replace_extension(".idx");
+            if (fs::exists(idx, ec) || fs::exists(idx.replace_extension(".IDX"), ec)) continue;
+        }
+        out.push_back(f.string());
+    }
+    return out;
+}
+
 } // namespace
 
 std::string default_record_dir()
@@ -50,7 +98,18 @@ std::string default_record_dir()
     return (videos / "Nitid").string();
 }
 
-Player::Player(AppOptions options, Hooks hooks) : opts_(std::move(options)), hooks_(std::move(hooks)), settings_(opts_.settings) {}
+Player::Player(AppOptions options, Hooks hooks) : opts_(std::move(options)), hooks_(std::move(hooks)), settings_(opts_.settings)
+{
+    nitid::load_subtitle_style(sub_style_, sub_langs_);
+    if (!opts_.sub_style.empty()) {
+        std::string text;
+        for (const auto& kv : opts_.sub_style) text += kv + "\n";
+        std::vector<std::string> langs = sub_langs_;
+        nitid::parse_subtitle_style(text, sub_style_, langs);
+    }
+    if (opts_.sub_langs_given) sub_langs_ = opts_.sub_langs;
+    if (opts_.sub_delay_given) sub_style_.delay_s = opts_.sub_delay_ms / 1000;
+}
 
 Player::~Player() = default;
 
@@ -94,6 +153,7 @@ void Player::configure_engine()
     engine_->set_volume(float(opts_.volume));
     engine_->set_audio_delay(opts_.audio_delay_ms / 1000.0);
     engine_->set_compare_split(float(opts_.compare_split));
+    engine_->set_subtitle_style(sub_style_);
 }
 
 void Player::start()
@@ -129,9 +189,164 @@ bool Player::open_file(const std::string& path)
     std::println("Opened {} ({} {}x{} @ {:.3f} fps, {})", source_.name, source_.codec, source_.width, source_.height,
                  source_.fps, source_.decoder);
     std::println("Sound: {}", source_.audio);
+    open_subtitles(path, first_open_);
+    first_open_ = false;
     if (hooks_.file_opened) hooks_.file_opened(source_);
     title_changed();
     return true;
+}
+
+bool Player::is_subtitle_file(const std::string& path) { return subtitle_ext(path); }
+
+void Player::open_subtitles(const std::string& video, bool first)
+{
+    namespace fs = std::filesystem;
+    std::vector<std::string> given = first ? opts_.sub_files : std::vector<std::string>{};
+    std::vector<std::string> files = given;
+    std::error_code ec;
+    for (const auto& f : find_subtitle_files(video)) {
+        const bool dup = std::any_of(files.begin(), files.end(), [&](const std::string& g) { return fs::equivalent(g, f, ec); });
+        if (!dup) files.push_back(f);
+    }
+    std::vector<std::string> loaded_given;
+    for (const auto& f : files) {
+        try {
+            engine_->load_subtitle_file(f);
+            if (std::find(given.begin(), given.end(), f) != given.end()) loaded_given.push_back(f);
+        } catch (const nitid::Error& e) {
+            std::println(stderr, "{}", e.what());
+            notice(e.what());
+        }
+    }
+    const auto tracks = engine_->subtitle_tracks();
+    if (tracks.empty()) return;
+    const std::string want = first ? opts_.sub_track : std::string();
+    int id = -1;
+    auto find = [&](auto pred) {
+        for (const auto& t : tracks)
+            if (pred(t)) return t.id;
+        return -1;
+    };
+    if (want == "off" || want == "no") {
+        id = -1;
+    } else if (!want.empty() && want.find_first_not_of("0123456789") == std::string::npos) {
+        const size_t n = std::stoul(want);
+        if (n >= 1 && n <= tracks.size()) id = tracks[n - 1].id;
+        else std::println(stderr, "--sub-track {}: there are {} subtitle tracks", want, tracks.size());
+    } else if (!want.empty()) {
+        id = find([&](const nitid::SubtitleTrack& t) { return nitid::language_matches(t.language, want) && !t.forced; });
+        if (id < 0) id = find([&](const nitid::SubtitleTrack& t) { return nitid::language_matches(t.language, want); });
+        if (id < 0) std::println(stderr, "--sub-track {}: no subtitles in that language", want);
+    } else if (!loaded_given.empty()) {
+        id = find([&](const nitid::SubtitleTrack& t) { return t.external && t.path == loaded_given.front(); });
+    } else {
+        // The preferred languages in order (the file's default track first), then forced subtitles, then the file's
+        // default track, then a subtitle file found next to the video.
+        for (const auto& lang : sub_langs_) {
+            id = find([&](const nitid::SubtitleTrack& t) { return nitid::language_matches(t.language, lang) && !t.forced && t.is_default; });
+            if (id < 0) id = find([&](const nitid::SubtitleTrack& t) { return nitid::language_matches(t.language, lang) && !t.forced; });
+            if (id >= 0) break;
+        }
+        if (id < 0) id = find([](const nitid::SubtitleTrack& t) { return t.forced; });
+        if (id < 0) id = find([](const nitid::SubtitleTrack& t) { return t.is_default; });
+        if (id < 0) id = find([](const nitid::SubtitleTrack& t) { return t.external; });
+    }
+    std::println("Subtitles: {} track{}", tracks.size(), tracks.size() == 1 ? "" : "s");
+    for (size_t i = 0; i < tracks.size(); ++i)
+        std::println("  {}{} {}", tracks[i].id == id ? "*" : " ", i + 1, nitid::subtitle_track_label(tracks[i]));
+    if (id >= 0) select_subtitle(id);
+}
+
+void Player::select_subtitle(int id)
+{
+    try {
+        engine_->select_subtitle(id);
+    } catch (const nitid::Error& e) {
+        std::println(stderr, "{}", e.what());
+        notice(e.what());
+        return;
+    }
+    if (id < 0) {
+        std::println("Subtitles off");
+        notice("subtitles off");
+        return;
+    }
+    for (const auto& t : engine_->subtitle_tracks())
+        if (t.id == id) {
+            std::println("Subtitles: {}", nitid::subtitle_track_label(t));
+            notice("subtitles: " + nitid::subtitle_track_label(t));
+        }
+}
+
+bool Player::load_subtitle(const std::string& path)
+{
+    if (!has_source_ || source_.live) {
+        notice("subtitles need a video file");
+        return false;
+    }
+    int id = -1;
+    try {
+        id = engine_->load_subtitle_file(path);
+    } catch (const nitid::Error& e) {
+        std::println(stderr, "{}", e.what());
+        notice(e.what());
+        return false;
+    }
+    select_subtitle(id);
+    return true;
+}
+
+void Player::cycle_subtitles()
+{
+    const auto tracks = engine_->subtitle_tracks();
+    if (tracks.empty()) {
+        notice("no subtitles (open a subtitle file from the Subtitles panel, or drop one on the window)");
+        return;
+    }
+    const int cur = engine_->subtitle();
+    int next = tracks.front().id;
+    if (cur >= 0) {
+        next = -1;
+        for (size_t i = 0; i < tracks.size(); ++i)
+            if (tracks[i].id == cur) next = i + 1 < tracks.size() ? tracks[i + 1].id : -1;
+    }
+    select_subtitle(next);
+}
+
+void Player::set_subtitle_style(const nitid::SubtitleStyle& s)
+{
+    if (s == sub_style_) return;
+    const bool encoding = s.encoding != sub_style_.encoding;
+    sub_style_ = s;
+    engine_->set_subtitle_style(s);
+    sub_style_dirty_ = true;
+    if (!encoding) return;
+    // Read the subtitle file shown again in the new encoding.
+    for (const auto& t : engine_->subtitle_tracks()) {
+        if (t.id != engine_->subtitle() || !t.external || t.bitmap) continue;
+        try {
+            engine_->load_subtitle_file(t.path);
+            notice(std::format("subtitles: {} read as {}", t.title, s.encoding));
+        } catch (const nitid::Error& e) {
+            std::println(stderr, "{}", e.what());
+            notice(e.what());
+        }
+    }
+}
+
+void Player::set_subtitle_languages(std::vector<std::string> langs)
+{
+    if (langs == sub_langs_) return;
+    sub_langs_ = std::move(langs);
+    sub_style_dirty_ = true;
+}
+
+void Player::save_subtitle_style()
+{
+    sub_style_dirty_ = false;
+    t_sub_saved_ = clock_type::now();
+    std::string err;
+    if (!nitid::save_subtitle_style(sub_style_, sub_langs_, &err)) std::println(stderr, "subtitles: {}", err);
 }
 
 void Player::open_live(const std::string& target)
@@ -303,6 +518,7 @@ void Player::before_render()
         was_camera_ = false;
         notice("virtual camera stopped: " + engine_->stats().camera_note);
     }
+    if (sub_style_dirty_ && seconds_since(t_sub_saved_) >= 1.0) save_subtitle_style();
     if (CameraSetup::Result r; camera_setup_.take_result(r)) {
         if (r.ok) {
             std::println("Virtual camera: {} ready", r.device);
@@ -382,6 +598,7 @@ bool Player::after_render(bool playing)
 void Player::finish()
 {
     if (has_source_) std::println("{}", stats_report(source_, settings_, engine_->stats()));
+    if (sub_style_dirty_) save_subtitle_style();
 }
 
 void Player::dispatch(Action a)
@@ -399,6 +616,7 @@ bool Player::handle(Action a)
         case Action::ToggleStatsPanel:
         case Action::ToggleSettingsPanel:
         case Action::ShowHelp:
+        case Action::ToggleSubtitlePanel:
         case Action::ToggleFullscreen: return false;  // the app's
         case Action::CaptureScreen: open_live(""); return true;
         case Action::NextPreset: next_preset(); return true;
@@ -479,6 +697,22 @@ bool Player::handle(Action a)
         case Action::ToggleLiveMode:
             settings_.live_mode = settings_.live_mode == LiveMode::Smooth ? LiveMode::LowLatency : LiveMode::Smooth;
             break;
+        case Action::CycleSubtitles: cycle_subtitles(); break;
+        case Action::ToggleSubtitles: {
+            auto s = sub_style_;
+            s.visible = !s.visible;
+            set_subtitle_style(s);
+            notice(s.visible ? "subtitles shown" : "subtitles hidden");
+            break;
+        }
+        case Action::SubtitlesEarlier:
+        case Action::SubtitlesLater: {
+            auto s = sub_style_;
+            s.delay_s = std::round((s.delay_s + (a == Action::SubtitlesLater ? 0.1 : -0.1)) * 1000) / 1000;
+            set_subtitle_style(s);
+            notice(std::format("subtitle delay {:+.0f} ms", s.delay_s * 1000));
+            break;
+        }
         case Action::ResetStats: engine_->reset_stats(); break;
         case Action::PrintStats: std::println("{}", stats_line(settings_, engine_->stats())); break;
         default: break;

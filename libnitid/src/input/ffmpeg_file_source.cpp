@@ -175,6 +175,33 @@ FfmpegFileSource::FfmpegFileSource(const std::string& path, const OpenOptions& o
     start_thread();
 }
 
+std::vector<SubtitleTrack> FfmpegFileSource::subtitle_tracks(std::vector<subs::Font>* fonts) const
+{
+    return subs::list_tracks(ff_->fmt, fonts);
+}
+
+std::shared_ptr<subs::Decoder> FfmpegFileSource::start_subtitles(int index)
+{
+    stop_subtitles();
+    if (index < 0 || index >= int(ff_->fmt->nb_streams) || ff_->fmt->streams[index]->codecpar->codec_type != AVMEDIA_TYPE_SUBTITLE)
+        return nullptr;
+    const AVStream* st = ff_->fmt->streams[index];
+    auto d = std::make_shared<subs::Decoder>(st->codecpar, st->time_base, int(info_.width), int(info_.height));
+    {
+        std::lock_guard l(sub_mutex_);
+        sub_decoder_ = d;
+    }
+    sub_stream_ = index;
+    return d;
+}
+
+void FfmpegFileSource::stop_subtitles()
+{
+    sub_stream_ = -1;
+    std::lock_guard l(sub_mutex_);
+    sub_decoder_.reset();
+}
+
 FfmpegFileSource::~FfmpegFileSource()
 {
     stop_thread();
@@ -391,6 +418,14 @@ void FfmpegFileSource::decode_loop()
             eof = true;
             avcodec_send_packet(f.dec, nullptr);  // flush
         } else if (f.pkt->stream_index != f.stream) {
+            if (f.pkt->stream_index == sub_stream_) {
+                std::shared_ptr<subs::Decoder> d;
+                {
+                    std::lock_guard l(sub_mutex_);
+                    d = sub_decoder_;
+                }
+                if (d) d->decode(f.pkt);
+            }
             av_packet_unref(f.pkt);
             continue;
         } else {

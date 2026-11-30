@@ -4,6 +4,7 @@
 // it into an image and blits it (scaled, letterboxed) onto the swapchain image. FIFO present mode, one
 // present queued ahead, VK_KHR_present_wait for "when did it reach the screen" (spike S7).
 #include "output/presenter.hpp"
+#include "output/subtitle_layer.hpp"
 #include "output/video_blit.hpp"
 
 #include <nitid/window.hpp>
@@ -47,6 +48,7 @@ public:
 
 private:
     static constexpr int kFrames = 3;  // frames in flight
+    std::unique_ptr<SubtitleLayer> subtitle_layer_;  // created with the first subtitles
     // Presents waiting for the display. 1 (spike S7) locked into 2/3 of 165 Hz at times on KDE Wayland: the
     // "shown" event arrives late, so the next frame was submitted too close to the compositor's deadline.
     // 2 is steady; it adds one refresh of delay (6 ms at 165 Hz).

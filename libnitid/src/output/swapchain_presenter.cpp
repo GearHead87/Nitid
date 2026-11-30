@@ -202,8 +202,13 @@ double SwapchainPresenter::present(CUdeviceptr frame, pipeline::Size size, CUdev
     VkImageLayout last = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     VkAccessFlags last_access = VK_ACCESS_TRANSFER_WRITE_BIT;
     VkPipelineStageFlags last_stage = T;
-    // The app's overlay, drawn on top of the video with dynamic rendering.
-    if (overlay_ && can_overlay_) {
+    // Subtitles, then the app's overlay, drawn on top of the video with dynamic rendering.
+    bool subs = false;
+    if (subtitles_ && can_overlay_) {
+        if (!subtitle_layer_) subtitle_layer_ = std::make_unique<SubtitleLayer>(vk_, kFrames);
+        subs = subtitle_layer_->upload(cb, int(frame_ % kFrames), subtitles_);
+    }
+    if ((overlay_ || subs) && can_overlay_) {
         const auto C = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
         image_barrier(cb, target, last, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
                 VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, T, C);
@@ -218,7 +223,8 @@ double SwapchainPresenter::present(CUdeviceptr frame, pipeline::Size size, CUdev
         ri.colorAttachmentCount = 1;
         ri.pColorAttachments = &att;
         vkCmdBeginRendering(cb, &ri);
-        overlay_(OverlayFrame{cb, extent_.width, extent_.height});
+        if (subs) subtitle_layer_->draw(cb, int(frame_ % kFrames), format_, extent_);
+        if (overlay_) overlay_(OverlayFrame{cb, extent_.width, extent_.height});
         vkCmdEndRendering(cb);
         last = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         last_access = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;

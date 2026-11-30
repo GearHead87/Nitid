@@ -29,6 +29,9 @@ find_package(CUDAToolkit REQUIRED)
 find_package(Threads REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET libavformat libavcodec libavutil libswscale libswresample)
+# Subtitles (0.11): libass draws text subtitles; fontconfig lists the installed fonts
+pkg_check_modules(LIBASS REQUIRED IMPORTED_TARGET libass>=0.17)
+pkg_check_modules(FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
 # PipeWire: headers only (the library is loaded at run time, see src/platform/pipewire_lib.cpp)
 pkg_check_modules(PIPEWIRE REQUIRED libpipewire-0.3)
 # D-Bus: headers only (loaded at run time, src/platform/dbus_lib.cpp; screen capture permission)
@@ -165,6 +168,11 @@ add_library(libnitid
   src/output/texture_presenter.cpp
   src/output/recorder.cpp      # NVENC recording / export (libavcodec, CUDA frames)
   src/output/v4l2_camera.cpp   # virtual camera (v4l2loopback)
+  src/output/subtitle_layer.cpp  # subtitles over the window picture (Vulkan, premultiplied alpha)
+
+  src/subtitles/subtitles.cpp        # public helpers: labels, languages, subtitles.conf, fonts
+  src/subtitles/subtitle_source.cpp  # tracks, decoding (FFmpeg), external files, text encodings
+  src/subtitles/subtitle_renderer.cpp  # libass / picture subtitles -> one RGBA image
 )
 add_library(nitid::nitid ALIAS libnitid)
 
@@ -208,7 +216,7 @@ target_link_options(libnitid PRIVATE -Wl,--no-undefined)
 
 target_link_libraries(libnitid
   PUBLIC  Vulkan::Vulkan
-  PRIVATE CUDA::cuda_driver PkgConfig::FFMPEG Threads::Threads ${CMAKE_DL_LIBS}
+  PRIVATE CUDA::cuda_driver PkgConfig::FFMPEG PkgConfig::LIBASS PkgConfig::FONTCONFIG Threads::Threads ${CMAKE_DL_LIBS}
 )
 
 generate_export_header(libnitid

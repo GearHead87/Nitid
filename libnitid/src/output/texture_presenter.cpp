@@ -41,6 +41,7 @@ TexturePresenter::~TexturePresenter()
         free_upload_image(vk_, s.img);
         free_upload_image(vk_, s.orig);
     }
+    subtitle_layer_.reset();
     cuStreamDestroy(stream_);
 }
 
@@ -55,7 +56,8 @@ void TexturePresenter::create_target()
     ci.arrayLayers = 1;
     ci.samples = VK_SAMPLE_COUNT_1_BIT;
     ci.tiling = VK_IMAGE_TILING_OPTIMAL;
-    ci.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    ci.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+               VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;  // (subtitles are drawn into it)
     NITID_VK(vkCreateImage(vk_.device, &ci, nullptr, &target_));
     VkMemoryRequirements r;
     vkGetImageMemoryRequirements(vk_.device, target_, &r);
@@ -64,6 +66,12 @@ void TexturePresenter::create_target()
     ai.memoryTypeIndex = vk_.memory_type(r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
     NITID_VK(vkAllocateMemory(vk_.device, &ai, nullptr, &target_mem_));
     NITID_VK(vkBindImageMemory(vk_.device, target_, target_mem_, 0));
+    VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+    vi.image = target_;
+    vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    vi.format = VK_FORMAT_R8G8B8A8_UNORM;
+    vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    NITID_VK(vkCreateImageView(vk_.device, &vi, nullptr, &target_view_));
     // Black and ready to sample, so the app can show it before the first frame.
     VkCommandBuffer cb = vk_.begin_once();
     image_barrier(cb, target_, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT,
@@ -80,6 +88,8 @@ void TexturePresenter::create_target()
 
 void TexturePresenter::destroy_target()
 {
+    if (target_view_) vkDestroyImageView(vk_.device, target_view_, nullptr);
+    target_view_ = VK_NULL_HANDLE;
     if (target_) vkDestroyImage(vk_.device, target_, nullptr);
     if (target_mem_) vkFreeMemory(vk_.device, target_mem_, nullptr);
     target_ = VK_NULL_HANDLE;
@@ -141,6 +151,33 @@ double TexturePresenter::present(CUdeviceptr frame, pipeline::Size size, CUdevic
         video_rect_ = *r;
     VkImageLayout last = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     VkAccessFlags last_access = VK_ACCESS_TRANSFER_WRITE_BIT;
+    VkPipelineStageFlags last_stage = T;
+    // Subtitles over the picture.
+    if (subtitles_) {
+        if (!subtitle_layer_) subtitle_layer_ = std::make_unique<SubtitleLayer>(vk_, kSlots);
+        const int slot = int(frame_ % kSlots);
+        if (subtitle_layer_->upload(cmd_, slot, subtitles_)) {
+            const auto C = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+            image_barrier(cmd_, target_, last, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, last_access,
+                          VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, T, C);
+            VkRenderingAttachmentInfo att{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+            att.imageView = target_view_;
+            att.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+            att.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+            att.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+            VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
+            ri.renderArea = {{0, 0}, {w, h}};
+            ri.layerCount = 1;
+            ri.colorAttachmentCount = 1;
+            ri.pColorAttachments = &att;
+            vkCmdBeginRendering(cmd_, &ri);
+            subtitle_layer_->draw(cmd_, slot, VK_FORMAT_R8G8B8A8_UNORM, {w, h});
+            vkCmdEndRendering(cmd_);
+            last = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+            last_access = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+            last_stage = C;
+        }
+    }
     if (!capture_path_.empty() && !cap_buf_) {
         VkBufferCreateInfo bci{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
         bci.size = VkDeviceSize(w) * h * 4;
@@ -153,19 +190,20 @@ double TexturePresenter::present(CUdeviceptr frame, pipeline::Size size, CUdevic
         mai.memoryTypeIndex = vk_.memory_type(r.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
         NITID_VK(vkAllocateMemory(vk_.device, &mai, nullptr, &cap_mem_));
         NITID_VK(vkBindBufferMemory(vk_.device, cap_buf_, cap_mem_, 0));
-        image_barrier(cmd_, target_, last, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, last_access, VK_ACCESS_TRANSFER_READ_BIT, T, T);
+        image_barrier(cmd_, target_, last, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, last_access, VK_ACCESS_TRANSFER_READ_BIT, last_stage, T);
         VkBufferImageCopy c{};
         c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         c.imageExtent = {w, h, 1};
         vkCmdCopyImageToBuffer(cmd_, target_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, cap_buf_, 1, &c);
         last = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
         last_access = VK_ACCESS_TRANSFER_READ_BIT;
+        last_stage = T;
         cap_pending_path_ = capture_path_;
         cap_frame_ = frame_;
         capture_path_.clear();
     }
-    image_barrier(cmd_, target_, last, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, last_access, VK_ACCESS_SHADER_READ_BIT, T,
-                  VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+    image_barrier(cmd_, target_, last, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, last_access, VK_ACCESS_SHADER_READ_BIT,
+                  last_stage, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
     ++frame_;
 
     // Timing: the app's render loop is paced by its swapchain, so the gaps between calls are the display's.

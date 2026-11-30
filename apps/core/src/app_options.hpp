@@ -26,6 +26,17 @@ struct AppOptions {
     bool camera_start = false;
     std::string camera_device;
     uint32_t camera_w = 1920, camera_h = 1080;
+    // Subtitles (0.11): files to load with the video (--sub), which track (--sub-track: "off", a number in the list
+    // from 1, or a language; empty = by the preferred languages, else the file's default / forced track), preferred
+    // languages (--sub-lang, else subtitles.conf), delay, and style changes (--sub-style key=value, as in
+    // subtitles.conf). Style: subtitles.conf, then these.
+    std::vector<std::string> sub_files;
+    std::string sub_track;
+    std::vector<std::string> sub_langs;
+    bool sub_langs_given = false;
+    double sub_delay_ms = 0;
+    bool sub_delay_given = false;
+    std::vector<std::string> sub_style;
     nitid::Settings settings;
     nitid::OpenOptions open;
     bool fullscreen = false;

@@ -6,5 +6,6 @@
 #include <nitid/settings.hpp>
 #include <nitid/source.hpp>
 #include <nitid/stats.hpp>
+#include <nitid/subtitles.hpp>
 #include <nitid/version.hpp>
 #include <nitid/window.hpp>

@@ -56,6 +56,11 @@ enum class Action {
     NextPreset,
     ToggleRecord,
     ToggleCamera,
+    CycleSubtitles,
+    ToggleSubtitles,
+    SubtitlesEarlier,
+    SubtitlesLater,
+    ToggleSubtitlePanel,
 };
 
 struct ActionInfo {

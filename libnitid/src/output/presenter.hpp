@@ -13,6 +13,10 @@
 #include <cstdint>
 #include <string>
 
+namespace nitid::subs {
+struct Image;
+}
+
 namespace nitid::output {
 
 class Presenter {
@@ -27,6 +31,9 @@ public:
     virtual double present(CUdeviceptr frame, pipeline::Size size, CUdeviceptr orig, pipeline::Size orig_size, float split) = 0;
     double present(CUdeviceptr frame, pipeline::Size size) { return present(frame, size, 0, {}, 0.5f); }
 
+    // Subtitles for the next present() (drawn over the picture, under the overlay); nullptr = none. The image must
+    // stay valid until present() returns.
+    void set_subtitles(const subs::Image* image) { subtitles_ = image; }
     virtual void set_overlay(OverlayCallback) {}
     virtual VkFormat format() const = 0;
     virtual uint32_t image_count() const = 0;
@@ -40,6 +47,9 @@ public:
     virtual double measured_fps() const = 0;
     virtual void set_refresh_period(double s) = 0;
     virtual void reset_stats() = 0;
+
+protected:
+    const subs::Image* subtitles_ = nullptr;
 };
 
 } // namespace nitid::output
