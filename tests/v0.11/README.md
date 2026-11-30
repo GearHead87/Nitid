@@ -1,7 +1,7 @@
 # Nitid 0.11 tests
 
 Tests of 0.11 (subtitles). One folder per test, each with `run.sh`, `NOTES.md` and the dated output. Test files:
-[make-media.sh](make-media.sh) (into `results/media/subs/`; PGS made by [make_sup.py](make_sup.py)).
+[make-media.sh](make-media.sh) (into `results/media/subtitle-tests/`; PGS made by [make_sup.py](make_sup.py)).
 
 | Step | Question | Result | Date | Notes |
 |---|---|---|---|---|

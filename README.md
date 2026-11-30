@@ -8,7 +8,7 @@ AI upscaling and AI frame generation for video and screen capture on Linux, with
 Video Super Resolution and Video Frame Generation, and NVIDIA DLSS upscaling and frame generation up to 6x),
 paced to your display's refresh rate. Optional: DLSS 5 neural rendering through Proton, up to 4 layers with their own controls.
 Export and record the result with NVENC, use it as a virtual webcam, adjust the picture (sharpening, FXAA, colour,
-3D LUTs), show subtitles (the video's own tracks or SRT / ASS / WebVTT / PGS files, drawn sharp at your display's
+3D LUTs), change the playback speed (0.25× to 4×, the sound keeps its pitch), show subtitles (the video's own tracks or SRT / ASS / WebVTT / PGS files, drawn sharp at your display's
 resolution after upscaling and frame generation), and keep your settings as presets. Two players with the same features: `nitid` (a light on-screen
 overlay) and `nitid-qt` (a desktop-style Qt Quick interface); plus `nitid-cli` for export, the virtual camera and
 benchmarks.

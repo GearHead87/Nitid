@@ -54,6 +54,16 @@ How to read the tables:
 - **Notices in captures:** nitid draws its short notices ("subtitles: ...") into the window image at the top;
   nitid-qt's are QML, outside the picture. The comparisons leave out the top 60 rows.
 
+## Found later (0.12, 2026-12-01)
+
+- **The test files' folder was auto-loaded.** It was named `results/media/subs`, and "Subs" is a folder whose files
+  Nitid loads for every video beside it. So every video in `results/media` (Sintel, the 540p test clips ...) also
+  had these subtitle files, and the first one was shown.
+- **Effect on this test:** none. Its references use `--sub-track off`, and each check chose its own track.
+- **Effect on 0.11.0's release test:** its nitid-qt vs nitid picture had the same subtitle in both apps, and was
+  still identical.
+- **Fix:** the folder is now `results/media/subtitle-tests`.
+
 ## Not tested
 
 - **Dialogs and drag and drop:** the file dialog and dropping a file on the window. Both call the same

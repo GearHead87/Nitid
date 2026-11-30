@@ -138,11 +138,11 @@ elif [ -z "$cam_changed" ]; then
 else
   echo "== camera setup (password prompt): CHANGED since $last_tag ($cam_changed): run tests/v0.10/03-camera-setup (needs a person at the computer)"
 fi
-if [ -f "$media/subs/sintel_subs.mkv" ]; then
+if [ -f "$media/subtitle-tests/sintel_subs.mkv" ]; then
   echo "== subtitles (0.11+): the MKV's ASS track (own fonts, a sign at the top) at 6 s, bundled libass vs the developer build's"
   for b in release dev; do
     bin=$([ $b = release ] && echo "$app/bin/nitid" || echo "$root/build/apps/nitid/nitid")
-    timeout 60 "$bin" "$media/subs/sintel_subs.mkv" --sub-track 2 --width 1280 --height 720 --no-audio --frame-gen off \
+    timeout 60 "$bin" "$media/subtitle-tests/sintel_subs.mkv" --sub-track 2 --width 1280 --height 720 --no-audio --frame-gen off \
       --upscale off --capture-at 6.0 --capture-prefix "$tmp/sub_$b" > "$tmp/sub_$b.log" 2>&1
   done
   grep -E '^Subtitles: [A-Z]' "$tmp/sub_release.log" | head -1
@@ -154,7 +154,7 @@ a, b = (np.asarray(Image.open(p).convert("RGB")).astype(int)[60:] for p in sys.a
 d = np.abs(a - b).sum(axis=2)
 print("  pictures: identical (bit for bit)" if not d.any() else f"  pictures differ in {int((d > 0).sum())} px (max {d.max()})")
 PY
-  "$app/bin/nitid-cli" export "$media/subs/sintel_subs.mkv" -o "$tmp/subexp.mkv" --sub-track 2 --start 4 --duration 2 \
+  "$app/bin/nitid-cli" export "$media/subtitle-tests/sintel_subs.mkv" -o "$tmp/subexp.mkv" --sub-track 2 --start 4 --duration 2 \
     --upscale off --frame-gen off 2>&1 | grep -E '^Subtitles|\| Video'
 fi
 echo "== presets (0.8+): save with nitid-cli, start the player with it"

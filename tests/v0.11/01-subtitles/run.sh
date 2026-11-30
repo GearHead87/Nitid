@@ -18,7 +18,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 build=$(realpath "${1:-$root/build}")
 nitid="$build/apps/nitid/nitid"; qt="$build/apps/nitid-qt/nitid-qt"; cli="$build/apps/nitid-cli/nitid-cli"
-media="$root/results/media"; subs="$media/subs"; mkv="$subs/sintel_subs.mkv"; sintel="$media/sintel_trailer-1080p.mp4"
+media="$root/results/media"; subs="$media/subtitle-tests"; mkv="$subs/sintel_subs.mkv"; sintel="$media/sintel_trailer-1080p.mp4"
 out=/tmp/nitid-v011-01
 rm -rf "$out"; mkdir -p "$out/cfg"
 export XDG_CONFIG_HOME="$out/cfg"

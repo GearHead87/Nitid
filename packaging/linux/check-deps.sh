@@ -11,6 +11,7 @@ stage=${1:?usage: check-deps.sh <release folder>}
 
 allowed=(
   linux-vdso.so.1 ld-linux-x86-64.so.2 libc.so.6 libm.so.6 libpthread.so.0 libdl.so.2 librt.so.1
+  libmvec.so.1       # glibc's vector maths (x86_64 glibc always has it; SoundTouch, built with -Ofast, uses it)
   libstdc++.so.6 libgcc_s.so.1
   libz.so.1          # zlib
   libvulkan.so.1     # Vulkan loader (vulkan-icd-loader / libvulkan1)

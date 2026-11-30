@@ -189,6 +189,7 @@ FFmpeg/NVDEC ─► NV12 (CUDA) ─►     Pipeline::produce(next grid position)
 | Side-by-side comparison (2) | ✅ 0.3: pipeline keeps originals, presenter split blit | UI draws the line |
 | NVENC recording / export (5) | ✅ 0.8: `output/recorder.*`; `nitid-cli export`; player F9 | `bench -o` keeps its ffmpeg pipe (lossless test output) |
 | Virtual camera (5) | ✅ 0.8: `output/v4l2_camera.*`; `nitid-cli camera`; player `--camera` / F10 | needs v4l2loopback loaded (root, once per boot); since 0.10.2 the players load it on F10 after the desktop's password prompt (polkit) |
+| Playback speed (0.12) | ✅ `Engine::set_speed`: `DisplayClock::tick(..., speed)`, the render-ahead step (frames per refresh) scaled, `AudioPlayer::set_speed` (SoundTouch tempo before the ring; one ring sample = speed / 48000 s of the file) | SoundTouch (bundled) |
 | Subtitles (0.11) | ✅ `subtitles/` (tracks from the video demuxer + external files through FFmpeg, libass / picture subtitles -> one premultiplied RGBA image), `output/subtitle_layer.*` (drawn over the window picture with Vulkan, after upscaling and frame generation), CUDA blend for recordings / camera / export | libass, FriBidi, HarfBuzz (bundled), fontconfig + FreeType (host) |
 | Arch package (5) | `packaging/arch/PKGBUILD` | postponed |
 | Shared app core (7) | ✅ 0.9: `apps/core/` (`Player`, `parse_app_options`, keys, stats text) | `nitid` identical to 0.8.0 (tests/v0.9/01) |

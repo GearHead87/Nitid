@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Test media for the 0.11 subtitle tests (made here, nothing downloaded), in results/media/subs/:
+# Test media for the 0.11 subtitle tests (made here, nothing downloaded), in results/media/subtitle-tests/:
 #   sintel_subs.mkv       the Sintel trailer (video + sound) with four subtitle tracks and an attached font:
 #                         1 English SRT (default), 2 French ASS (own styles, a positioned sign at the top),
 #                         3 English PGS (boxes), 4 Japanese SRT (forced)
@@ -9,7 +9,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
-out="$root/results/media/subs"
+out="$root/results/media/subtitle-tests"
 mkdir -p "$out/ext"
 cd "$out"
 

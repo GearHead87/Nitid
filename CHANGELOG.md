@@ -8,6 +8,26 @@ release workflow puts that section at the top of the GitHub release, followed by
 
 ## [Unreleased]
 
+### Added
+
+- **Playback speed** for video files in `nitid` and `nitid-qt`: 0.25×, 0.5×, 0.75×, 1×, 1.25×, 1.5×, 1.75×, 2×,
+  3× or 4×.
+  - **Choosing it:** a speed button in the control bar (its menu lists the steps), the keys `8` slower, `9` faster
+    and `Backspace` normal (in keys.conf), or `--speed`. The window title shows it when it isn't 1×.
+  - **The sound keeps its pitch** (SoundTouch) and stays in sync with the picture; at 1× the sound is unchanged.
+  - **Slow motion is smooth:** frame generation fills it to the display's refresh rate.
+  - **When faster than the display,** only the frames it will show are prepared.
+  - **The rest follows:** subtitles and seeking work at any speed, and the speed is kept for the next file.
+    Recordings stay in the video's own time (they play back at normal speed, with the file's sound).
+  - **Live input** (screen capture) always runs at 1×.
+  - **Bundled:** SoundTouch 2.4.1 is in the tarball.
+  - Test: [tests/v0.12/01-speed](tests/v0.12/01-speed/NOTES.md).
+
+### Fixed
+
+- **Test media:** the 0.11 subtitle test files were in a folder named `subs`, which Nitid auto-loads beside every
+  video. It is now `results/media/subtitle-tests` (tests only; the apps didn't change).
+
 ## [0.11.0] - 2026-11-30
 
 ### Added
