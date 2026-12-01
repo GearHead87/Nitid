@@ -9,7 +9,9 @@
   preparation), before the icon. 0.12.1 reruns it with the icon before release.
 - **How to run:** `tests/v0.12/02-aur-packages/run.sh [tarball]`. Docker only: nothing is installed on this machine and
   no password is asked. `--gpu-only` repeats step 3 with the last packages.
-- **Full output:** [output-2026-12-01.md](output-2026-12-01.md)
+- **Full output:** [output-2026-12-01.md](output-2026-12-01.md) (first run),
+  [output-2026-12-01-v0.12.1.md](output-2026-12-01-v0.12.1.md) (0.12.1 before release: the same checks pass, every
+  program reports 0.12.1, and both installs have the 18 icon files: `nitid` and `nitid-qt` at 9 sizes)
 
 ## What it does
 

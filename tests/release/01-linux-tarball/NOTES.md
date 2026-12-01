@@ -222,6 +222,25 @@ bundled.
   - Both versions show the same occasional bursts on this desktop, so it isn't a regression. At 1× the speed code
     is not in the way: the clock multiplies by 1, and the sound skips SoundTouch.
 
+## 0.12.1 (2026-12-01)
+
+[output-2026-12-01-v0.12.1.md](output-2026-12-01-v0.12.1.md) (`--no-build`; tarball built just before, 39 MB). New:
+the app icon and menu entries (`share/icons`, `share/applications`), the MIT `LICENSE`, the setup scripts installed
+by CMake, the `/usr/lib/nitid` runtime folders. The AUR packages are tested separately in
+[tests/v0.12/02-aur-packages](../../v0.12/02-aur-packages/NOTES.md); this release's run passed (versions 0.12.1, the
+icon in both players' packages).
+- **Same as 0.12.0:**
+  - identical frames to the developer build in all jobs, and the same export;
+  - the subtitle picture bit for bit the developer build's;
+  - nitid-qt's picture bit for bit the tarball nitid's.
+- **Camera setup:** unchanged since v0.12.0, so no password test was needed. The camera row was skipped (no device).
+- **Missed refreshes:** 26 and 27 in the first two rows (lq_540p, the 4K AV1), 102 in the two-DLSS-5-layers row and
+  49 in the recording row. 0.12.0's run had its bursts in other rows (live input 38, recording 96).
+  - Interleaved with the published 0.12.0's tarball, 6 s each, three rounds of both first rows: 11 of 12 runs had
+    0 missed refreshes; the one burst (30) was a 0.12.1 4K run, the other two 0.12.1 4K runs had 0.
+  - The same occasional bursts as before on this desktop, so not a regression. 0.12.1 changes no playback code
+    (only where the runtimes are looked for, and the window's app id).
+
 ## Findings
 
 - **The DLSS runtime comes from NVIDIA's GitHub SDK repository** (raw files at a pinned tag, SHA-256 checked by
