@@ -62,4 +62,6 @@ target_compile_features(nitid-gui PRIVATE cxx_std_23)
 target_link_libraries(nitid-gui PRIVATE nitid_app_core nitid::nitid SDL3::SDL3 nitid_imgui)
 
 install(TARGETS nitid-gui RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../../packaging/desktop/nitid.desktop
+        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications)  # app menu entry (packaging/desktop/README.md)
 install(FILES ${imgui_SOURCE_DIR}/LICENSE.txt DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/nitid/licenses/imgui)

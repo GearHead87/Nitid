@@ -4,6 +4,7 @@
 
 #include <dlfcn.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 
@@ -43,7 +44,7 @@ std::vector<std::string> Runtime::runtime_dirs()
 {
     std::vector<std::string> dirs;
     auto add = [&](const fs::path& p) {
-        if (!p.empty() && has_runtime(p)) dirs.push_back(p.string());
+        if (!p.empty() && has_runtime(p) && std::ranges::find(dirs, p.string()) == dirs.end()) dirs.push_back(p.string());
     };
     if (const char* e = std::getenv("NITID_DLSS_DIR"); e && *e) {  // explicit choice: only there
         add(e);
@@ -52,6 +53,7 @@ std::vector<std::string> Runtime::runtime_dirs()
     if (const char* x = std::getenv("XDG_DATA_HOME"); x && *x) add(fs::path(x) / "nitid/dlss");
     else if (const char* h = std::getenv("HOME"); h && *h) add(fs::path(h) / ".local/share/nitid/dlss");
     if (auto lib = library_dir(); !lib.empty()) add(lib / "nitid/dlss");
+    add("/usr/lib/nitid/dlss");  // a distro package's (AUR: nitid-dlss-runtime), also for Nitid in /opt (nitid-bin)
     if (*NITID_DLSS_DEFAULT_DIR) add(NITID_DLSS_DEFAULT_DIR);  // developer builds: the SDK's own copies
     return dirs;
 }

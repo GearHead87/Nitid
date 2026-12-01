@@ -2,6 +2,8 @@
 
 #include "ui/overlay.hpp"
 
+#include <nitid/version.hpp>
+
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 
@@ -116,6 +118,8 @@ void App::app_action(Action a)
 
 int App::run()
 {
+    // Wayland app id / X11 class "nitid": matches nitid.desktop, so the desktop shows its icon for the window
+    SDL_SetAppMetadata("Nitid", std::string(nitid::version()).c_str(), "nitid");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         std::println(stderr, "SDL_Init failed: {}", SDL_GetError());
         return 1;

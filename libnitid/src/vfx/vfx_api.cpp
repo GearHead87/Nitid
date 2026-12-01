@@ -5,6 +5,7 @@
 
 #include <dlfcn.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -56,8 +57,11 @@ std::vector<std::string> candidate_dirs(const std::string& explicit_dir)
     std::vector<std::string> dirs;
     if (!explicit_dir.empty()) dirs.push_back(explicit_dir);
     if (const char* e = std::getenv("NITID_VFX_DIR"); e && *e) dirs.emplace_back(e);
-    for (auto d : {user_data_dir(), next_to_library_dir()})
-        if (!d.empty() && fs::exists(fs::path(d) / "libVideoFX.so")) dirs.push_back(d);
+    // /usr/lib/nitid/vfx: where a distro package (e.g. the AUR's nitid-vfx-runtime) installs it for all users, also
+    // for a Nitid installed elsewhere (nitid-bin: /opt/nitid)
+    for (auto d : {user_data_dir(), next_to_library_dir(), std::string("/usr/lib/") + kWheelLibs})
+        if (!d.empty() && fs::exists(fs::path(d) / "libVideoFX.so") && std::ranges::find(dirs, d) == dirs.end())
+            dirs.push_back(d);
     if (*NITID_VFX_DEFAULT_DIR) dirs.emplace_back(NITID_VFX_DEFAULT_DIR);  // developer builds
     return dirs;
 }

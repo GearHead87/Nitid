@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Nitid Qt
+GenericName=Video Player
+Comment=Nitid with a desktop-style interface: AI upscaling and frame generation on NVIDIA RTX
+Exec=nitid-qt %f
+Icon=nitid-qt
+Terminal=false
+Categories=AudioVideo;Video;Player;Qt;
+Keywords=video;player;movie;upscaling;upscale;frame generation;sharpen;DLSS;subtitles;
+MimeType=video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;video/mpeg;video/mp2t;video/x-flv;video/ogg;video/x-ogm+ogg;video/x-ms-wmv;video/x-ms-asf;video/3gpp;video/3gpp2;video/x-m4v;video/vnd.avi;
+StartupWMClass=nitid-qt

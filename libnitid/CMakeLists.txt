@@ -286,6 +286,9 @@ install(DIRECTORY include/ ${CMAKE_CURRENT_BINARY_DIR}/include/
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )
 
+# The scripts that download NVIDIA's runtimes (VFX, DLSS) and import a DLSS 5 DLL the user supplies
+install(PROGRAMS ${NITID_REPO_ROOT}/packaging/linux/nitid-setup-vfx ${NITID_REPO_ROOT}/packaging/linux/nitid-setup-dlss
+        ${NITID_REPO_ROOT}/packaging/linux/nitid-setup-dlss5 DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES ${NITID_REPO_ROOT}/LICENSE DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/nitid)  # Nitid's own (MIT)
 install(FILES third_party/nis/LICENSE.txt DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/nitid/licenses/NIS)
 install(FILES third_party/fsr1/LICENSE.txt DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/nitid/licenses/FSR1)

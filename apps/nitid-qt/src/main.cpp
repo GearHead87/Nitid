@@ -27,6 +27,7 @@ int main(int argc, char** argv)
     QGuiApplication app(qargc, argv);
     QGuiApplication::setApplicationName("nitid-qt");
     QGuiApplication::setApplicationDisplayName("Nitid");
+    QGuiApplication::setDesktopFileName("nitid-qt");  // Wayland app id: matches nitid-qt.desktop (its icon)
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
     QQuickStyle::setStyle("Basic");
 

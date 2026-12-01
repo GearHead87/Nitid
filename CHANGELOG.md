@@ -8,6 +8,17 @@ release workflow puts that section at the top of the GitHub release, followed by
 
 ## [Unreleased]
 
+### Added
+- **License:** Nitid is under the MIT license (`LICENSE`, also in `share/doc/nitid`).
+- **App menu entries:** `nitid.desktop` and `nitid-qt.desktop` (Video Player, "Open with" for video files), installed
+  into `share/applications`. The windows' Wayland app id / X11 class now match them (`nitid`, `nitid-qt`).
+- **NVIDIA runtimes for all users:** Nitid also finds the VFX and DLSS runtimes in `/usr/lib/nitid/vfx` and
+  `/usr/lib/nitid/dlss` (where distro packages install them), wherever Nitid itself is installed.
+
+### Changed
+- `cmake --install` installs `nitid-setup-vfx`, `nitid-setup-dlss` and `nitid-setup-dlss5` (before, only the tarball
+  script copied them).
+
 ## [0.12.0] - 2026-11-30
 
 ### Added

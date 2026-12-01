@@ -93,9 +93,7 @@ for elf in "$stage"/bin/* "$stage"/lib/libnitid.so.*; do
   file -L "$elf" | grep -q ELF && bundle "$elf"
 done
 
-install -m 0755 "$here/nitid-setup-vfx" "$stage/bin/nitid-setup-vfx"
-install -m 0755 "$here/nitid-setup-dlss" "$stage/bin/nitid-setup-dlss"
-install -m 0755 "$here/nitid-setup-dlss5" "$stage/bin/nitid-setup-dlss5"
+# bin/nitid-setup-{vfx,dlss,dlss5} and share/applications/*.desktop come from cmake --install
 doc="$stage/share/doc/nitid"
 mkdir -p "$doc/licenses"
 cp "$repo/README.md" "$repo/CHANGELOG.md" "$here/THIRD-PARTY-NOTICES.md" "$doc/"

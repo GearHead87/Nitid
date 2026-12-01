@@ -50,6 +50,8 @@ target_link_libraries(nitid-qt PRIVATE nitid_app_core nitid::nitid SDL3::SDL3 Qt
 set_target_properties(nitid-qt PROPERTIES INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
 
 install(TARGETS nitid-qt RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../../packaging/desktop/nitid-qt.desktop
+        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications)  # app menu entry (packaging/desktop/README.md)
 
 # Release tarball: copy the Qt libraries, plugins and QML modules nitid-qt uses (Qt's deployment API scans its QML
 # imports) into the install prefix, in Qt's own layout (lib/, lib/qt6/plugins, lib/qt6/qml: the RPATHs Qt built them

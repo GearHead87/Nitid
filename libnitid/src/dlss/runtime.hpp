@@ -6,7 +6,7 @@
 //
 // The module comes with Nitid (next to libnitid). The DLSS runtime libraries (libnvidia-ngx-dlss.so.*,
 // libnvidia-ngx-dlssg.so.*) are NVIDIA's; nitid-setup-dlss downloads them. Searched, in order:
-// ~/.local/share/nitid/dlss, <libdir>/nitid/dlss, and the SDK folder of a developer build. $NITID_DLSS_DIR replaces
+// ~/.local/share/nitid/dlss, <libdir>/nitid/dlss, /usr/lib/nitid/dlss, and the SDK folder of a developer build. $NITID_DLSS_DIR replaces
 // that list (only that folder), and $NITID_DLSS_MODULE names the module file to load instead of the one next to
 // libnitid.
 #include "dlss/plugin_api.h"
