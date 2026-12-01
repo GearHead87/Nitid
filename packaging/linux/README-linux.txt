@@ -51,6 +51,6 @@ Files
   lib/            libnitid, its DLSS module (libnitid-dlss.so), the DLSS 5 helper (nitid/dlss5, a Windows
                   program run under Proton), the bundled FFmpeg, SDL3 and Qt libraries; lib/qt6: Qt's plugins and QML
                   modules
-  share/doc/nitid CHANGELOG.md, README.md, THIRD-PARTY-NOTICES.md, licenses/
+  share/doc/nitid LICENSE (Nitid: MIT), CHANGELOG.md, README.md, THIRD-PARTY-NOTICES.md, licenses/ (the others')
 
 Source, issues and releases: https://github.com/GearHead87/Nitid

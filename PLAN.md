@@ -62,7 +62,7 @@ Things left out of the phases so far, so nothing is lost. None is being worked o
 | Item | Notes |
 |---|---|
 | G1–G5 (game results) | Spikes run by the user, results not reported yet ([tools/spikes/README.md](tools/spikes/README.md)). |
-| License | GPL-3.0 still "to confirm" (section 8). Nitid reuses no Veyra code, so a permissive license is also possible. |
+| License | ✅ **MIT** (2026-12-01, [LICENSE](LICENSE)). Nitid reuses no Veyra code; MIT also sits well with the NVIDIA SDK code in the DLSS module and the LGPL libraries the tarball bundles. |
 
 ## Phase 0 findings (what changed in the plan)
 
@@ -153,7 +153,7 @@ live on an RTX GPU:
 | Window and input | **SDL3** | nitid | Wayland, Vulkan, fullscreen, gamepads |
 | UI | **Dear ImGui** drawn over the video | nitid | Simple, fast, suited to a live tool. A Qt/QML interface can come later. |
 | Command line | CLI11 | nitid-cli | Subcommands and flags |
-| License | **GPL-3.0** (to confirm) | all | Required if we reuse Veyra code |
+| License | **MIT** (decided 2026-12-01) | all | No Veyra code is reused; GPL would clash with the NVIDIA SDK code in the DLSS module |
 | Packaging | Arch `PKGBUILD`: one `nitid` package now, split into `libnitid` / `nitid` / `nitid-cli` later | all | The VFX SDK is downloaded during install, like vsr-player does |
 
 ## 3. How frames flow
@@ -353,7 +353,7 @@ repo, `git subtree split --prefix=libnitid` extracts it with history.
 
 **Open**
 
-1. **License:** GPL-3.0 (lets us reuse Veyra's code) or our own license (no Veyra code).
+1. ~~**License:**~~ decided: MIT (2026-12-01).
 2. **Main use:** capture card (console) or video files first? This decides the order of Phases 1–3.
 3. **Capture card model**, if any, so we can test with its formats.
 

@@ -38,3 +38,9 @@ glibc 2.38+ (Ubuntu 24.04+, Debian 13+, Fedora 39+, Arch).
 - [docs/releasing.md](docs/releasing.md): how releases are built and published
 - [docs/architecture.md](docs/architecture.md): how the engine works
 - [PLAN.md](PLAN.md): the plan and findings; tests in [tests/](tests/) and [tools/spikes/](tools/spikes/)
+
+## License
+
+Nitid is under the [MIT license](LICENSE). The release tarball also contains other projects' libraries under their
+own licenses ([THIRD-PARTY-NOTICES.md](packaging/linux/THIRD-PARTY-NOTICES.md)). NVIDIA's VFX and DLSS runtimes
+are NVIDIA software under NVIDIA's licenses: Nitid doesn't include them, the setup scripts download them from NVIDIA.

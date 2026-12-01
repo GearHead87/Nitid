@@ -1,7 +1,7 @@
 # Third-party software in Nitid releases
 
-The Linux release tarball includes, or is built with, the following software. Their license texts are in
-`share/doc/nitid/licenses/`.
+Nitid itself is under the MIT license (`share/doc/nitid/LICENSE`). The Linux release tarball includes, or is built
+with, the following software. Their license texts are in `share/doc/nitid/licenses/`.
 
 | Component | Version | License | How it is used |
 |---|---|---|---|
