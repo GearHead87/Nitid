@@ -12,12 +12,16 @@ pacman -Syu --noconfirm --needed \
   cuda \
   vulkan-headers vulkan-icd-loader \
   ffmpeg sdl3 cli11 libass fontconfig soundtouch \
-  qt6-base qt6-declarative \
+  qt6-base qt6-declarative qt6-wayland \
   libpipewire dbus zlib \
-  mingw-w64-gcc
-# cuda: nvcc for Nitid's PTX kernels and the driver API link stub (the image has no NVIDIA driver).
+  mingw-w64-gcc \
+  nvidia-utils namcap pacman-contrib
+# cuda: nvcc for Nitid's PTX kernels and the driver API link stub (the image has no GPU).
 # qt6-base, qt6-declarative: nitid-qt (Qt Quick).
 # mingw-w64-gcc: the DLSS 5 helper is a small Windows program that runs under Proton.
+# nvidia-utils, namcap, pacman-contrib: building and checking the AUR packages (packaging/arch/aur): their
+#   dependencies, and the tools (namcap checks packages, updpkgsums fills in checksums). No GPU in the image: the
+#   driver's libraries are only linked against and loaded, never used.
 
 # Keep the image small: CUDA's math libraries (cuBLAS, cuFFT, ... ~4 GB) are not used by Nitid (it needs nvcc, the
 # headers, cudart for CMake's FindCUDAToolkit, and the driver stub in lib/stubs), and the package cache (~3.4 GB).

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Nitid: a low-resolution corner (2x2 pixels) grown into a sharp frame (the upscale arrow) -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fbbf24"/>
+      <stop offset="1" stop-color="#ea580c"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="224" height="224" rx="52" fill="url(#bg)"/>
+  <rect x="17" y="17" width="222" height="222" rx="51" fill="none" stroke="#7c2d12" stroke-opacity="0.25" stroke-width="2"/>
+  <!-- crisp target frame -->
+  <rect x="58" y="58" width="140" height="140" rx="18" fill="none" stroke="#ffffff" stroke-width="14"/>
+  <!-- 2x2 low-res source -->
+  <g fill="#ffffff">
+    <rect x="58" y="128" width="35" height="35" fill-opacity="0.6"/>
+    <rect x="93" y="128" width="35" height="35" fill-opacity="0.95"/>
+    <rect x="58" y="163" width="35" height="35" fill-opacity="0.95"/>
+    <rect x="93" y="163" width="35" height="35" fill-opacity="0.75"/>
+  </g>
+  <!-- upscale arrow -->
+  <path d="M142 114 L172 84" stroke="#ffffff" stroke-width="14" stroke-linecap="round"/>
+  <path d="M144 80 L176 80 L176 112" fill="none" stroke="#ffffff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

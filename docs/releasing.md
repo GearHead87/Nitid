@@ -29,6 +29,7 @@ Before a release, run the GPU test on a machine with an NVIDIA RTX GPU (CI runne
 | Arch Linux | [build-arch.yml](../.github/workflows/build-arch.yml): builds Nitid from source on Arch against Arch's own packages (newest GCC, CUDA, FFmpeg, SDL3), unit tests, start check, standalone app builds. Not shipped; publishing waits for it |
 | Release notes | [release-notes.sh](../scripts/release-notes.sh): the version's CHANGELOG section, install steps, every commit since the previous release (folded), compare link |
 | Publish | `SHA256SUMS`, build provenance attestation, draft release with the files, then published (only for tags) |
+| AUR | [aur.yml](../.github/workflows/aur.yml), after the GitHub release (not for pre-releases): builds the AUR packages from it, installs them into a clean Arch Linux, publishes them ([below](#the-aur-packages)) |
 
 [ci.yml](../.github/workflows/ci.yml) runs the same two builds on every push to `main` and on pull requests.
 
@@ -60,7 +61,8 @@ nitid-X.Y.Z-linux-x86_64/
   NVIDIA's `nvidia-vfx` wheel from pypi.nvidia.com, checks its pinned SHA-256, and unpacks only the libraries
   into `~/.local/share/nitid/vfx` (keeping the wheel's layout, which its libraries' RPATH expects). libnitid
   looks there automatically (search order: `$NITID_VFX_DIR`, `$XDG_DATA_HOME/nitid/vfx/nvvfx/libs`,
-  `<libnitid dir>/nitid/vfx/nvvfx/libs`, the developer path from the build).
+  `<libnitid dir>/nitid/vfx/nvvfx/libs`, `/usr/lib/nitid/vfx/nvvfx/libs` (distro packages), the developer path
+  from the build).
 - **Not shipped: the NVIDIA DLSS runtime** (`libnvidia-ngx-dlss.so`, `-dlssg.so` 310.9.16, 67 MB).
   `nitid-setup-dlss` downloads them from NVIDIA's DLSS SDK repository on GitHub (pinned tag, SHA-256 checked) into
   `~/.local/share/nitid/dlss`. The DLSS module itself is shipped: it contains NVIDIA's small NGX loader
@@ -104,12 +106,30 @@ packaging/arch/docker-build.sh [--update]       # --update: rebuild the image wi
 - Arch changes every day, so this build can fail because of an Arch update rather than a Nitid change: that is what
   it is there to catch. Run it before pushing changes to dependencies or build files.
 
+## The AUR packages
+
+Recipes in [packaging/arch/aur](../packaging/arch/aur) ([README](../packaging/arch/aur/README.md)): `nitid` (one
+source build, four packages: `libnitid`, `nitid`, `nitid-qt`, `nitid-cli`), `nitid-bin` (the release tarball in
+`/opt/nitid`), and NVIDIA's runtimes `nitid-vfx-runtime` / `nitid-dlss-runtime` (downloaded from NVIDIA at install,
+into `/usr/lib/nitid`).
+
+- **Every release, automatically:** [aur.yml](../.github/workflows/aur.yml) fills in the version and checksums,
+  builds all of them in `nitid-build:arch` and checks them with namcap, installs them into a clean `archlinux:latest`
+  with their dependencies (versions, libraries, menu entries, removal), then pushes them to the AUR with the
+  `AUR_SSH_PRIVATE_KEY` secret (the key of the AUR account). An unchanged recipe is skipped.
+- **A packaging fix for a released version:** change the recipe, push, then "Run workflow" on AUR with "publish":
+  same version, so pkgrel goes up.
+- **Locally, before a release** (Docker only, no password):
+  `packaging/arch/aur/test.sh <out> --source <git archive> --tarball <docker-build.sh tarball>`.
+
 ## Updating a pinned version
 
 - FFmpeg / SDL3 / CLI11 / nv-codec-headers: change the version and SHA-256 in `versions.env`. The deps cache
   key changes with it.
 - DLSS SDK: `DLSS_SDK_VERSION`, `DLSS_SDK_COMMIT` and `DLSS_NGX_LIB_SHA256` in `versions.env`, and the runtime
-  files and hashes in [nitid-setup-dlss](../packaging/linux/nitid-setup-dlss).
+  files and hashes in [nitid-setup-dlss](../packaging/linux/nitid-setup-dlss), and the same in
+  [nitid-dlss-runtime](../packaging/arch/aur/nitid-dlss-runtime/PKGBUILD) (`update.sh` refuses a mismatch).
 - VFX runtime: change `VFX_VERSION`, `WHEEL` and `SHA256` in
   [nitid-setup-vfx](../packaging/linux/nitid-setup-vfx). The hash is on `https://pypi.nvidia.com/nvidia-vfx/`.
+  The same in [nitid-vfx-runtime](../packaging/arch/aur/nitid-vfx-runtime/PKGBUILD) (`update.sh` refuses a mismatch).
 - CUDA: `CUDA_VERSION` in install-build-deps.sh.

@@ -1,0 +1,85 @@
+name: AUR
+
+# Builds Nitid's AUR packages (nitid: libnitid / nitid / nitid-qt / nitid-cli from source, nitid-bin, and NVIDIA's
+# runtimes nitid-vfx-runtime / nitid-dlss-runtime) for a published release, installs them into a clean Arch Linux,
+# and publishes them to the AUR (packaging/arch/aur). The release workflow runs it after the GitHub release.
+#
+# Run it by hand ("Run workflow") for a packaging fix to a released version: same version, the recipe changed, so
+# publish.sh raises pkgrel. Without "publish" it only builds and tests (dry run).
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to take the package recipes from (the release's)
+        required: true
+        type: string
+      publish:
+        required: false
+        type: boolean
+        default: true
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish to the AUR (else: build and test only)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aur
+  cancel-in-progress: false
+
+jobs:
+  aur:
+    name: Build, test, publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+
+      - name: Arch build image
+        run: packaging/arch/docker-build.sh --image-only
+
+      # The version is CMakeLists.txt's: its GitHub release must exist (the packages download it)
+      - name: Build the packages, install them into a clean Arch Linux
+        run: packaging/arch/aur/test.sh aur-out
+
+      - name: Publish to the AUR
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          PUBLISH: ${{ inputs.publish }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/aur_key"
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > "$key"
+          chmod 600 "$key"
+          flags=()
+          [[ "$PUBLISH" == "true" ]] || flags+=(--dry-run)
+          AUR_SSH_KEY_FILE="$key" packaging/arch/aur/publish.sh aur-out "${flags[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          rm -f "$key"
+
+      - name: Keep the recipes
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aur-recipes
+          path: |
+            aur-out/*/PKGBUILD
+            aur-out/*/.SRCINFO
+            aur-out/*/namcap.txt
+          include-hidden-files: true
+          if-no-files-found: ignore

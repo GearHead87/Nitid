@@ -64,4 +64,11 @@ target_link_libraries(nitid-gui PRIVATE nitid_app_core nitid::nitid SDL3::SDL3 n
 install(TARGETS nitid-gui RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../../packaging/desktop/nitid.desktop
         DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications)  # app menu entry (packaging/desktop/README.md)
+# Its icon, under this app's name (the same picture as the other player's: split packages can't share a file)
+set(_icons ${CMAKE_CURRENT_SOURCE_DIR}/../../packaging/desktop/icons)
+install(FILES ${_icons}/nitid.svg DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/scalable/apps RENAME nitid.svg)
+foreach(_size 16 24 32 48 64 128 256 512)
+  install(FILES ${_icons}/${_size}x${_size}/nitid.png
+          DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/${_size}x${_size}/apps RENAME nitid.png)
+endforeach()
 install(FILES ${imgui_SOURCE_DIR}/LICENSE.txt DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/nitid/licenses/imgui)

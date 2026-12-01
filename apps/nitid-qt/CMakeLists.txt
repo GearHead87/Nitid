@@ -52,6 +52,13 @@ set_target_properties(nitid-qt PROPERTIES INSTALL_RPATH "$ORIGIN/../${CMAKE_INST
 install(TARGETS nitid-qt RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../../packaging/desktop/nitid-qt.desktop
         DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications)  # app menu entry (packaging/desktop/README.md)
+# Its icon, under this app's name (the same picture as the other player's: split packages can't share a file)
+set(_icons ${CMAKE_CURRENT_SOURCE_DIR}/../../packaging/desktop/icons)
+install(FILES ${_icons}/nitid.svg DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/scalable/apps RENAME nitid-qt.svg)
+foreach(_size 16 24 32 48 64 128 256 512)
+  install(FILES ${_icons}/${_size}x${_size}/nitid.png
+          DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/${_size}x${_size}/apps RENAME nitid-qt.png)
+endforeach()
 
 # Release tarball: copy the Qt libraries, plugins and QML modules nitid-qt uses (Qt's deployment API scans its QML
 # imports) into the install prefix, in Qt's own layout (lib/, lib/qt6/plugins, lib/qt6/qml: the RPATHs Qt built them
