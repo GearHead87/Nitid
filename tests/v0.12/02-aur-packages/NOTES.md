@@ -79,10 +79,21 @@ Clean install: the runtimes are 578 MB (VFX) and 64 MB (DLSS).
   - `qt6-wayland`: needed for Wayland windows.
 - **Many "unused shared library" warnings** in NVIDIA's libraries.
 
+## After publishing (0.12.1, 2026-12-01)
+
+- **Published:** the release workflow built, tested and pushed all four recipes (aur.yml). The AUR's pages showed
+  them at once; its search API (which `yay` uses) listed them about a minute later. Packages listed:
+  `nitid-bin`, `nitid`, `libnitid`, `nitid-qt`, `nitid-cli`, `nitid-vfx-runtime`, `nitid-dlss-runtime`, all 0.12.1-1
+  (runtimes: their own versions), maintainer GearHead87.
+- **Installed like a user would**, in a clean `archlinux:latest`: install `yay`, then
+  `yay -S nitid-bin nitid-dlss-runtime`.
+  - `yay` built and installed `nitid-vfx-runtime` by itself, as a dependency.
+  - All three programs report 0.12.1.
+  - The menu entries and icons are in `/usr/share`, and the runtimes in `/usr/lib/nitid`.
+
 ## Not tested
 
 - **The real `/usr/lib/nitid` search for `nitid-bin`.** On this machine the packages are only unpacked into a
   temporary folder, because installing needs a password. So `nitid-bin` found the runtimes through `NITID_VFX_DIR` /
   `NITID_DLSS_DIR`. In the clean container the files are in `/usr/lib/nitid`, and the code checks that folder for
   any install location (`vfx_api.cpp`, `dlss/runtime.cpp`).
-- **Installing with an AUR helper (`yay`) from the real AUR:** only possible once the packages are published.
