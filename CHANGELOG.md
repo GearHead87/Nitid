@@ -8,7 +8,14 @@ release workflow puts that section at the top of the GitHub release, followed by
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-01
+
 ### Added
+- **Arch Linux (AUR):** `yay -S nitid-bin` (the release, prebuilt) or `yay -S nitid` (built from source; four
+  packages: `libnitid`, `nitid`, `nitid-qt`, `nitid-cli`). NVIDIA's runtimes come as `nitid-vfx-runtime` (installed
+  with Nitid) and `nitid-dlss-runtime` (optional), downloaded from NVIDIA during install into `/usr/lib/nitid`. Every
+  release now publishes them automatically after the GitHub release, once they pass a build and a clean-install test.
+- **App icon:** a low-resolution corner grown into a sharp frame, in the app menu and the task bar (both players).
 - **License:** Nitid is under the MIT license (`LICENSE`, also in `share/doc/nitid`).
 - **App menu entries:** `nitid.desktop` and `nitid-qt.desktop` (Video Player, "Open with" for video files), installed
   into `share/applications`. The windows' Wayland app id / X11 class now match them (`nitid`, `nitid-qt`).
@@ -470,7 +477,8 @@ display, on Linux. Test results: [tests/v0.1](https://github.com/GearHead87/Niti
 - No audio, no seeking, no on-screen menu and no HDR output yet.
 - Needs an NVIDIA RTX GPU; frame generation needs RTX 40 or 50.
 
-[Unreleased]: https://github.com/GearHead87/Nitid/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/GearHead87/Nitid/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/GearHead87/Nitid/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/GearHead87/Nitid/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/GearHead87/Nitid/compare/v0.10.2...v0.11.0
 [0.10.2]: https://github.com/GearHead87/Nitid/compare/v0.10.1...v0.10.2

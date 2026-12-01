@@ -15,6 +15,13 @@ benchmarks.
 
 ## Install (Linux x86_64)
 
+**Arch Linux and Arch-based (CachyOS, EndeavourOS, Manjaro):** from the AUR, `yay -S nitid-bin` (prebuilt, the same
+files as the release) or `yay -S nitid` (built on your machine; needs Arch's `cuda`, a 5.4 GB package). NVIDIA's VFX
+runtime comes with them (`nitid-vfx-runtime`); for DLSS add `yay -S nitid-dlss-runtime`. Then start Nitid from the
+app menu, or `nitid video.mp4`.
+
+**Any distro (tarball):**
+
 1. Download `nitid-X.Y.Z-linux-x86_64.tar.gz` from [Releases](https://github.com/GearHead87/Nitid/releases)
    and extract it anywhere.
 2. Install NVIDIA's VFX runtime once (about 450 MB, NVIDIA's license): `bin/nitid-setup-vfx`.

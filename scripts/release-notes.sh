@@ -30,6 +30,11 @@ cd "$(dirname "$0")/.."
 
 ## Install
 
+**Arch Linux:** \`yay -S nitid-bin\` (these files) or \`yay -S nitid\` (built from source), from the AUR; for DLSS also
+\`yay -S nitid-dlss-runtime\`. The AUR packages are published a little after this release.
+
+**Any distro:**
+
 1. Download \`nitid-$version-linux-x86_64.tar.gz\` below and extract it anywhere:
    \`tar -xzf nitid-$version-linux-x86_64.tar.gz\`
 2. Install NVIDIA's VFX runtime once (AI upscaling and frame generation; about 450 MB from NVIDIA, under
