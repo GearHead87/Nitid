@@ -241,6 +241,23 @@ icon in both players' packages).
   - The same occasional bursts as before on this desktop, so not a regression. 0.12.1 changes no playback code
     (only where the runtimes are looked for, and the window's app id).
 
+## 0.12.2 (2026-12-02)
+
+[output-2026-12-02-v0.12.2.md](output-2026-12-02-v0.12.2.md) (tarball built by the run, 39 MB). New: `info` shows
+where each runtime came from. This PC now has the AUR's runtimes in `/usr/lib/nitid`, so "Before nitid-setup-vfx" finds
+them ("installed for all users") instead of reporting them missing. After the setup scripts, their per-user copies
+win ("your user's copy"). The missing-runtime messages are tested in
+[tests/v0.12/03-runtime-messages](../../v0.12/03-runtime-messages/NOTES.md).
+- **Same as 0.12.1:**
+  - identical frames to the developer build in all six jobs, and the same export;
+  - the subtitle picture bit for bit the developer build's;
+  - nitid-qt's picture bit for bit the tarball nitid's.
+- **Camera setup:** unchanged since v0.12.1, so no password test was needed. The camera row was skipped (no device).
+- **Missed refreshes:** 109 in the single-layer DLSS 5 row (0.12.1 had 0 there), 110 in the two-layer row, 31 in the
+  recording row and 13 in nitid-qt's first row; all other rows 0.
+  - Interleaved with 0.12.1, three rounds of the DLSS 5 row: 0.12.1 had 1, 111 and 3, and 0.12.2 had 1, 1 and 0.
+  - The same occasional bursts as before on this desktop, so not a regression. 0.12.2 changes no playback code.
+
 ## Findings
 
 - **The DLSS runtime comes from NVIDIA's GitHub SDK repository** (raw files at a pinned tag, SHA-256 checked by

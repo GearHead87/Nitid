@@ -11,7 +11,9 @@
   no password is asked. `--gpu-only` repeats step 3 with the last packages.
 - **Full output:** [output-2026-12-01.md](output-2026-12-01.md) (first run),
   [output-2026-12-01-v0.12.1.md](output-2026-12-01-v0.12.1.md) (0.12.1 before release: the same checks pass, every
-  program reports 0.12.1, and both installs have the 18 icon files: `nitid` and `nitid-qt` at 9 sizes)
+  program reports 0.12.1, and both installs have the 18 icon files: `nitid` and `nitid-qt` at 9 sizes),
+  [output-2026-12-02-v0.12.2.md](output-2026-12-02-v0.12.2.md) (0.12.2 before release: `nitid-bin` and `libnitid`
+  now depend on `nitid-dlss-runtime`, checked by the install test; everything else as before)
 
 ## What it does
 
