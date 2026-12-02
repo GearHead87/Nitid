@@ -8,6 +8,22 @@ release workflow puts that section at the top of the GitHub release, followed by
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-02
+
+### Changed
+
+- **Arch Linux (AUR): DLSS comes with Nitid.** `nitid-bin` and `nitid` now depend on `nitid-dlss-runtime`, like
+  `nitid-vfx-runtime`, so `yay -S nitid-bin` gives you DLSS upscaling and DLSS frame generation too. Before, it was
+  an optional extra that was easy to miss.
+- **`nitid-cli info` shows where each NVIDIA runtime came from, and why:** for example
+  `from /usr/lib/nitid/dlss (installed for all users)`, `from ~/.local/share/nitid/vfx/... (your user's copy, from
+  nitid-setup-vfx)` or `(set by NITID_DLSS_DIR)`. For DLSS 5 it shows the DLL and the helper it uses.
+- **Clearer messages when a runtime is missing:** they name the AUR package as well as the setup script, and list
+  the folders Nitid searched. The players show them, wrapped, when you point at a choice that isn't available.
+- **`NITID_VFX_DIR` now means "only this folder"**, like `NITID_DLSS_DIR`. Before, Nitid quietly looked elsewhere
+  when the folder had no runtime. Remember that variables set in `~/.bashrc` only reach programs started from a
+  terminal, not from the app menu.
+
 ## [0.12.1] - 2026-12-01
 
 ### Added
@@ -477,7 +493,8 @@ display, on Linux. Test results: [tests/v0.1](https://github.com/GearHead87/Niti
 - No audio, no seeking, no on-screen menu and no HDR output yet.
 - Needs an NVIDIA RTX GPU; frame generation needs RTX 40 or 50.
 
-[Unreleased]: https://github.com/GearHead87/Nitid/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/GearHead87/Nitid/compare/v0.12.2...HEAD
+[0.12.2]: https://github.com/GearHead87/Nitid/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/GearHead87/Nitid/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/GearHead87/Nitid/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/GearHead87/Nitid/compare/v0.10.2...v0.11.0

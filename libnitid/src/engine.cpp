@@ -285,6 +285,8 @@ struct Engine::Impl {
             return;
         }
         caps.dlss_version = dlss->sdk_version();
+        caps.dlss_dir = dlss->runtime_dir();
+        caps.dlss_found_by = dlss->found_by();
         caps.dlss_super_res = dlss->caps().super_res != 0;
         caps.dlss_frame_gen = dlss->caps().frame_gen != 0;
         caps.dlss_max_multiplier = caps.dlss_frame_gen ? dlss->caps().max_generated + 1 : 0;
@@ -301,6 +303,8 @@ struct Engine::Impl {
             return;
         }
         caps.vfx_version = vfx->version;
+        caps.vfx_dir = vfx->dir;
+        caps.vfx_found_by = vfx->found_by;
         for (auto [name, flag] : {std::pair{"VideoSuperRes", &caps.super_res}, std::pair{"VideoFrameGeneration", &caps.frame_gen}}) {
             NvVFX_Handle h = nullptr;
             NvCV_Status st = vfx->CreateEffect(name, &h);
@@ -397,8 +401,11 @@ std::unique_ptr<Engine> Engine::create(const EngineOptions& options)
     m.dlss5 = std::make_shared<dlss5::Host>(*m.cuda, options.proton);
     m.caps.dlss5 = m.dlss5->available();
     m.caps.dlss5_error = m.dlss5->note();
-    if (m.caps.dlss5)
+    if (m.caps.dlss5) {
         m.caps.dlss5_proton = m.dlss5->setup().proton.name + " (" + m.dlss5->setup().proton.version + ")";
+        m.caps.dlss5_dll = m.dlss5->setup().dll;
+        m.caps.dlss5_helper_dir = m.dlss5->setup().helper_dir;
+    }
     for (auto& p : dlss5::find_protons()) m.caps.protons.push_back(p.name);
     // Headless use (no window to wait for): create the device now, so DLSS availability is known right away.
     if (options.instance_extensions.empty()) m.ensure_device(VK_NULL_HANDLE);

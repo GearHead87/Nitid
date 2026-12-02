@@ -2,6 +2,7 @@
 
 #include "core/check.hpp"
 #include "core/log.hpp"
+#include "core/runtime_search.hpp"
 
 #include <dlfcn.h>
 
@@ -18,6 +19,7 @@
 namespace nitid::vfx {
 
 namespace fs = std::filesystem;
+using runtime_search::Place;
 
 namespace {
 
@@ -52,18 +54,32 @@ std::string next_to_library_dir()
     return (lib.parent_path() / kWheelLibs).string();
 }
 
-std::vector<std::string> candidate_dirs(const std::string& explicit_dir)
+// Where to look, best first. A folder chosen explicitly (EngineOptions::vfx_runtime_dir, else $NITID_VFX_DIR) replaces
+// the search: only that folder, so a test or a user can pick one copy (or hide them all).
+std::vector<Place> candidate_dirs(const std::string& explicit_dir)
 {
-    std::vector<std::string> dirs;
-    if (!explicit_dir.empty()) dirs.push_back(explicit_dir);
-    if (const char* e = std::getenv("NITID_VFX_DIR"); e && *e) dirs.emplace_back(e);
-    // /usr/lib/nitid/vfx: where a distro package (e.g. the AUR's nitid-vfx-runtime) installs it for all users, also
-    // for a Nitid installed elsewhere (nitid-bin: /opt/nitid)
-    for (auto d : {user_data_dir(), next_to_library_dir(), std::string("/usr/lib/") + kWheelLibs})
-        if (!d.empty() && fs::exists(fs::path(d) / "libVideoFX.so") && std::ranges::find(dirs, d) == dirs.end())
-            dirs.push_back(d);
-    if (*NITID_VFX_DEFAULT_DIR) dirs.emplace_back(NITID_VFX_DEFAULT_DIR);  // developer builds
+    if (!explicit_dir.empty()) return {{explicit_dir, "chosen by the app"}};
+    if (const char* e = std::getenv("NITID_VFX_DIR"); e && *e) return {{e, "set by NITID_VFX_DIR"}};
+    std::vector<Place> dirs;
+    runtime_search::add(dirs, user_data_dir(), "your user's copy, from nitid-setup-vfx");
+    const std::string next = next_to_library_dir();
+    runtime_search::add(dirs, next, runtime_search::why_next_to_nitid(next));
+    // A distro package's (AUR: nitid-vfx-runtime), also for a Nitid installed elsewhere (nitid-bin: /opt/nitid)
+    runtime_search::add(dirs, std::string("/usr/lib/") + kWheelLibs, "installed for all users");
+    if (*NITID_VFX_DEFAULT_DIR) runtime_search::add(dirs, NITID_VFX_DEFAULT_DIR, "developer build");
     return dirs;
+}
+
+// Why no runtime was found, and what to do about it.
+std::string not_found(const std::vector<Place>& dirs)
+{
+    if (dirs.size() == 1 && dirs[0].why.starts_with("set by"))
+        return "libVideoFX.so not found in " + runtime_search::pretty(dirs[0].dir) + " (" + dirs[0].why +
+               "; unset it to search the usual places)";
+    if (dirs.size() == 1 && dirs[0].why == "chosen by the app")
+        return "libVideoFX.so not found in " + runtime_search::pretty(dirs[0].dir) + " (" + dirs[0].why + ")";
+    return "NVIDIA's VFX runtime is not installed: install nitid-vfx-runtime (Arch Linux: AUR) or run "
+           "nitid-setup-vfx. Searched: " + runtime_search::list(dirs);
 }
 
 template <class F> bool sym(F& f, const char* name)
@@ -91,13 +107,11 @@ std::shared_ptr<const Api> load_api(const std::string& explicit_dir, std::string
     }
     tried = true;
 
-    auto dirs = candidate_dirs(explicit_dir);
-    if (dirs.empty()) cached_error = "VFX runtime not installed (run nitid-setup-vfx, or set NITID_VFX_DIR)";
-    for (const auto& d : dirs) {
-        if (!fs::exists(fs::path(d) / "libVideoFX.so")) {
-            cached_error = "libVideoFX.so not found in " + d;
-            continue;
-        }
+    const auto places = candidate_dirs(explicit_dir);
+    cached_error = not_found(places);
+    for (const auto& place : places) {
+        const std::string& d = place.dir;
+        if (!fs::exists(fs::path(d) / "libVideoFX.so")) continue;
         bool core_ok = true;
         for (const char* lib : kPreload) {
             auto p = fs::path(d) / lib;
@@ -135,7 +149,8 @@ std::shared_ptr<const Api> load_api(const std::string& explicit_dir, std::string
         api->version = std::to_string(v >> 24) + "." + std::to_string((v >> 16) & 0xff) + "." +
                        std::to_string((v >> 8) & 0xff) + "." + std::to_string(v & 0xff);
         api->dir = d;
-        log::info("VFX runtime {} loaded from {}", api->version, d);
+        api->found_by = place.why;
+        log::info("VFX runtime {} loaded from {} ({})", api->version, d, place.why);
         cached = api;
         cached_error.clear();
         break;

@@ -60,7 +60,7 @@ nitid-X.Y.Z-linux-x86_64/
 - **Not shipped: the NVIDIA VFX runtime** (NVIDIA's proprietary license, 580 MB). `nitid-setup-vfx` downloads
   NVIDIA's `nvidia-vfx` wheel from pypi.nvidia.com, checks its pinned SHA-256, and unpacks only the libraries
   into `~/.local/share/nitid/vfx` (keeping the wheel's layout, which its libraries' RPATH expects). libnitid
-  looks there automatically (search order: `$NITID_VFX_DIR`, `$XDG_DATA_HOME/nitid/vfx/nvvfx/libs`,
+  looks there automatically (search order: `$NITID_VFX_DIR` (only there, if set), `$XDG_DATA_HOME/nitid/vfx/nvvfx/libs`,
   `<libnitid dir>/nitid/vfx/nvvfx/libs`, `/usr/lib/nitid/vfx/nvvfx/libs` (distro packages), the developer path
   from the build).
 - **Not shipped: the NVIDIA DLSS runtime** (`libnvidia-ngx-dlss.so`, `-dlssg.so` 310.9.16, 67 MB).

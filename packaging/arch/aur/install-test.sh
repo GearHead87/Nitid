@@ -53,6 +53,10 @@ check_common "source build" nitid
 [ -f /usr/share/licenses/nitid/imgui/LICENSE.txt ] || bad "nitid: imgui license"
 # only nitid-qt pulls in Qt
 pacman -Qi nitid-cli | grep -q 'Depends On.*qt6' && bad "nitid-cli depends on Qt"
+# NVIDIA's runtimes come with Nitid (0.12.2+: DLSS too)
+for r in nitid-vfx-runtime nitid-dlss-runtime; do
+  pacman -Qi libnitid | grep -q "Depends On.*$r" || bad "libnitid doesn't depend on $r"
+done
 pacman -Rns --noconfirm nitid nitid-qt nitid-cli libnitid >/dev/null
 [ -e /usr/lib/libnitid.so.0 ] || [ -e /usr/bin/nitid ] && bad "files left after removal"
 
@@ -60,6 +64,9 @@ echo ">> nitid-bin"
 pacman -U --noconfirm "$(pick nitid-bin nitid-bin)" >/dev/null
 check_common "nitid-bin" nitid-bin
 [ "$(readlink /usr/bin/nitid)" = /opt/nitid/bin/nitid ] || bad "nitid-bin: /usr/bin/nitid link"
+for r in nitid-vfx-runtime nitid-dlss-runtime; do
+  pacman -Qi nitid-bin | grep -q "Depends On.*$r" || bad "nitid-bin doesn't depend on $r"
+done
 pacman -Rns --noconfirm nitid-bin >/dev/null
 [ -e /opt/nitid ] && bad "/opt/nitid left after removal"
 

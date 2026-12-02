@@ -5,10 +5,11 @@
 // unavailable and everything else works as before.
 //
 // The module comes with Nitid (next to libnitid). The DLSS runtime libraries (libnvidia-ngx-dlss.so.*,
-// libnvidia-ngx-dlssg.so.*) are NVIDIA's; nitid-setup-dlss downloads them. Searched, in order:
-// ~/.local/share/nitid/dlss, <libdir>/nitid/dlss, /usr/lib/nitid/dlss, and the SDK folder of a developer build. $NITID_DLSS_DIR replaces
-// that list (only that folder), and $NITID_DLSS_MODULE names the module file to load instead of the one next to
-// libnitid.
+// libnvidia-ngx-dlssg.so.*) are NVIDIA's: the AUR's nitid-dlss-runtime or nitid-setup-dlss installs them. Searched,
+// in order: ~/.local/share/nitid/dlss, <libdir>/nitid/dlss, /usr/lib/nitid/dlss, and the SDK folder of a developer
+// build. $NITID_DLSS_DIR replaces that list (only that folder), and $NITID_DLSS_MODULE names the module file to load
+// instead of the one next to libnitid.
+#include "core/runtime_search.hpp"
 #include "dlss/plugin_api.h"
 #include "gpu/vulkan_context.hpp"
 
@@ -36,8 +37,12 @@ public:
     const NitidDlssApi& api() const { return *api_; }
     const NitidDlssCaps& caps() const { return caps_; }
     std::string sdk_version() const { return api_->sdk_version ? api_->sdk_version : ""; }
-    // Folders searched for NVIDIA's DLSS runtime libraries.
-    static std::vector<std::string> runtime_dirs();
+    // Where NVIDIA's DLSS runtime was found and why there (after start()).
+    const std::string& runtime_dir() const { return dir_; }
+    const std::string& found_by() const { return found_by_; }
+    // Folders searched for NVIDIA's DLSS runtime libraries, and those of them that have it (best first).
+    static std::vector<runtime_search::Place> search_places();
+    static std::vector<runtime_search::Place> runtime_dirs();
 
 private:
     Runtime() = default;
@@ -45,6 +50,7 @@ private:
     const NitidDlssApi* api_ = nullptr;
     NitidDlssCaps caps_{};
     bool started_ = false;
+    std::string dir_, found_by_;
 };
 
 } // namespace nitid::dlss

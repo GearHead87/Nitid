@@ -30,8 +30,8 @@ cd "$(dirname "$0")/.."
 
 ## Install
 
-**Arch Linux:** \`yay -S nitid-bin\` (these files) or \`yay -S nitid\` (built from source), from the AUR; for DLSS also
-\`yay -S nitid-dlss-runtime\`. The AUR packages are published a little after this release.
+**Arch Linux:** \`yay -S nitid-bin\` (these files) or \`yay -S nitid\` (built from source), from the AUR. NVIDIA's VFX
+and DLSS runtimes come with it. The AUR packages are published a little after this release.
 
 **Any distro:**
 

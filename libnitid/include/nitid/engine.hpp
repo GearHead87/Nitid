@@ -20,8 +20,9 @@ struct EngineOptions {
     // Leave empty for headless use.
     std::vector<std::string> instance_extensions;
     bool validation = false;     // enable VK_LAYER_KHRONOS_validation if installed
-    // Folder with the NVIDIA VFX runtime (libVideoFX.so and friends). Empty: $NITID_VFX_DIR, then the
-    // folder configured at build time. If none works, AI effects are reported as unavailable.
+    // Folder with the NVIDIA VFX runtime (libVideoFX.so and friends): only that folder. Empty: $NITID_VFX_DIR (also
+    // only there), else the usual places (the per-user copy, next to libnitid, /usr/lib/nitid/vfx, a developer
+    // build's). If none works, AI effects are reported as unavailable (Capabilities::vfx_error says where it looked).
     std::string vfx_runtime_dir;
     // Proton for DLSS 5 (Settings::enhance): a folder name from Steam ("GE-Proton11-12", "Proton 11.0") or a path.
     // Empty: $NITID_PROTON, then the best one found (newest GE-Proton, then newest Proton).
@@ -66,7 +67,7 @@ struct Capabilities {
     bool super_res = false;      // VFX Video Super Resolution can be used
     bool frame_gen = false;      // VFX Video Frame Generation can be used (needs RTX 40/50)
 
-    // NVIDIA DLSS (Nitid's optional DLSS module + NVIDIA's DLSS runtime, nitid-setup-dlss). Known once the GPU device
+    // NVIDIA DLSS (Nitid's DLSS module + NVIDIA's DLSS runtime: nitid-dlss-runtime or nitid-setup-dlss). Known once the GPU device
     // exists: right after create() for headless use, after attach_window() for a window.
     std::string dlss_version;     // DLSS SDK version, empty if DLSS can't be used
     std::string dlss_error;       // why DLSS is unavailable, if it is
@@ -81,6 +82,12 @@ struct Capabilities {
     std::string dlss5_error;   // why DLSS 5 is unavailable, if it is
     std::string dlss5_proton;  // the Proton it will use, e.g. "GE-Proton11-12 (GE-Proton11-12)"
     std::vector<std::string> protons;  // every Proton found, best first
+
+    // Where each runtime was found, and why that folder ("installed for all users", "your user's copy, from
+    // nitid-setup-vfx", "set by NITID_VFX_DIR", ...). Empty when it wasn't found.
+    std::string vfx_dir, vfx_found_by;
+    std::string dlss_dir, dlss_found_by;
+    std::string dlss5_dll, dlss5_helper_dir;  // DLSS 5: NVIDIA's DLL and Nitid's helper
 };
 
 // The Nitid engine: input -> AI upscaling -> AI frame generation -> window or CPU buffer.

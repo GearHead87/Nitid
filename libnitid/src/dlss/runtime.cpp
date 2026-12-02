@@ -40,22 +40,31 @@ bool has_runtime(const fs::path& d)
 
 } // namespace
 
-std::vector<std::string> Runtime::runtime_dirs()
+std::vector<runtime_search::Place> Runtime::search_places()
 {
-    std::vector<std::string> dirs;
-    auto add = [&](const fs::path& p) {
-        if (!p.empty() && has_runtime(p) && std::ranges::find(dirs, p.string()) == dirs.end()) dirs.push_back(p.string());
-    };
-    if (const char* e = std::getenv("NITID_DLSS_DIR"); e && *e) {  // explicit choice: only there
-        add(e);
-        return dirs;
+    std::vector<runtime_search::Place> places;
+    if (const char* e = std::getenv("NITID_DLSS_DIR"); e && *e) return {{e, "set by NITID_DLSS_DIR"}};  // only there
+    if (const char* x = std::getenv("XDG_DATA_HOME"); x && *x)
+        runtime_search::add(places, (fs::path(x) / "nitid/dlss").string(), "your user's copy, from nitid-setup-dlss");
+    else if (const char* h = std::getenv("HOME"); h && *h)
+        runtime_search::add(places, (fs::path(h) / ".local/share/nitid/dlss").string(),
+                            "your user's copy, from nitid-setup-dlss");
+    if (auto lib = library_dir(); !lib.empty()) {
+        const std::string next = (lib / "nitid/dlss").string();
+        runtime_search::add(places, next, runtime_search::why_next_to_nitid(next));
     }
-    if (const char* x = std::getenv("XDG_DATA_HOME"); x && *x) add(fs::path(x) / "nitid/dlss");
-    else if (const char* h = std::getenv("HOME"); h && *h) add(fs::path(h) / ".local/share/nitid/dlss");
-    if (auto lib = library_dir(); !lib.empty()) add(lib / "nitid/dlss");
-    add("/usr/lib/nitid/dlss");  // a distro package's (AUR: nitid-dlss-runtime), also for Nitid in /opt (nitid-bin)
-    if (*NITID_DLSS_DEFAULT_DIR) add(NITID_DLSS_DEFAULT_DIR);  // developer builds: the SDK's own copies
-    return dirs;
+    // A distro package's (AUR: nitid-dlss-runtime), also for Nitid in /opt (nitid-bin)
+    runtime_search::add(places, "/usr/lib/nitid/dlss", "installed for all users");
+    if (*NITID_DLSS_DEFAULT_DIR) runtime_search::add(places, NITID_DLSS_DEFAULT_DIR, "developer build");  // the SDK's
+    return places;
+}
+
+std::vector<runtime_search::Place> Runtime::runtime_dirs()
+{
+    std::vector<runtime_search::Place> found;
+    for (auto& p : search_places())
+        if (has_runtime(p.dir)) found.push_back(p);
+    return found;
 }
 
 std::unique_ptr<Runtime> Runtime::load(std::string* why)
@@ -124,13 +133,21 @@ bool Runtime::start(gpu::VulkanContext& vk, std::string* why)
         if (why) *why = "not enough Vulkan queues";
         return false;
     }
-    auto dirs = runtime_dirs();
+    const auto dirs = runtime_dirs();
     if (dirs.empty()) {
-        if (why) *why = "NVIDIA's DLSS runtime is not installed (run nitid-setup-dlss)";
+        const auto searched = search_places();
+        if (why) {
+            if (searched.size() == 1 && searched[0].why.starts_with("set by"))
+                *why = "NVIDIA's DLSS runtime is not in " + runtime_search::pretty(searched[0].dir) + " (" +
+                       searched[0].why + "; unset it to search the usual places)";
+            else
+                *why = "NVIDIA's DLSS runtime is not installed: install nitid-dlss-runtime (Arch Linux: AUR) or run "
+                       "nitid-setup-dlss. Searched: " + runtime_search::list(searched);
+        }
         return false;
     }
     std::vector<const char*> ptrs;
-    for (auto& d : dirs) ptrs.push_back(d.c_str());
+    for (auto& d : dirs) ptrs.push_back(d.dir.c_str());
     fs::path data;
     if (const char* x = std::getenv("XDG_CACHE_HOME"); x && *x) data = fs::path(x) / "nitid/ngx";
     else if (const char* h = std::getenv("HOME"); h && *h) data = fs::path(h) / ".cache/nitid/ngx";
@@ -156,7 +173,9 @@ bool Runtime::start(gpu::VulkanContext& vk, std::string* why)
         return false;
     }
     started_ = true;
-    log::info("DLSS {} from {}", sdk_version(), dirs.front());
+    dir_ = dirs.front().dir;
+    found_by_ = dirs.front().why;
+    log::info("DLSS {} from {} ({})", sdk_version(), dir_, found_by_);
     return true;
 }
 

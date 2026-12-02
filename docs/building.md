@@ -12,14 +12,16 @@
   - C headers: `scripts/fetch-sdks.sh` (into `third_party/Maxine-VFX-SDK/nvvfx/include`)
   - runtime: `tools/spikes/vfx-env/setup.sh` (NVIDIA's `nvidia-vfx` wheel; the libraries in
     `third_party/vfx-venv/.../nvvfx/libs`), or `packaging/linux/nitid-setup-vfx` (NVIDIA's wheel, unpacked
-    into `~/.local/share/nitid/vfx`). libnitid searches `$NITID_VFX_DIR`, then
-    `$XDG_DATA_HOME/nitid/vfx/nvvfx/libs`, `<libnitid dir>/nitid/vfx/nvvfx/libs`, then the venv folder.
+    into `~/.local/share/nitid/vfx`). libnitid searches `$NITID_VFX_DIR` (only there, if set; 0.12.2+),
+    else `$XDG_DATA_HOME/nitid/vfx/nvvfx/libs`, `<libnitid dir>/nitid/vfx/nvvfx/libs`,
+    `/usr/lib/nitid/vfx/nvvfx/libs` (the AUR's `nitid-vfx-runtime`), then the venv folder.
     Without it Nitid still plays video, with AI effects reported as unavailable.
 - NVIDIA DLSS SDK (optional; DLSS upscaling and frame generation): `scripts/fetch-sdks.sh` (into
   `third_party/DLSS`). With it, the build also makes the DLSS module `libnitid-dlss.so` next to libnitid, and
   developer builds use the SDK's own runtime libraries. Without it the module is skipped and DLSS is unavailable.
   The runtime is searched in `$NITID_DLSS_DIR` (only there, if set), `$XDG_DATA_HOME/nitid/dlss` (what
-  `packaging/linux/nitid-setup-dlss` installs), `<libnitid dir>/nitid/dlss`, then the SDK folder.
+  `packaging/linux/nitid-setup-dlss` installs), `<libnitid dir>/nitid/dlss`, `/usr/lib/nitid/dlss` (the AUR's
+  `nitid-dlss-runtime`), then the SDK folder. `nitid-cli info` shows which folder each runtime came from and why.
 - MinGW-w64 (optional; the DLSS 5 helper, a small Windows program): Ubuntu `g++-mingw-w64-x86-64-posix`, Arch
   `mingw-w64-gcc`. Without it the build skips the helper and DLSS 5 is unavailable; `-DNITID_DLSS5_HELPER_DOCKER=ON`
   builds it in the release Docker image instead. At run time DLSS 5 also needs Proton from Steam and
@@ -63,7 +65,9 @@ Left/Right ±5 s, PgDn/PgUp ±60 s, Home start, Up/Down volume, M mute, `,`/`.` 
 frame (0 = per refresh), C scene cuts, L live mode (low latency / smooth), X compare original | Nitid, P settings, I stats, O open, Tab hide controls, F/F11 or double-click
 fullscreen, F1 keys, Esc/Q quit.
 
-Environment: `NITID_LOG=debug` (more log, e.g. each scene cut), `NITID_VFX_DIR=/path/to/vfx/libs`.
+Environment: `NITID_LOG=debug` (more log, e.g. each scene cut), `NITID_VFX_DIR=/path/to/vfx/libs` and
+`NITID_DLSS_DIR=/path/to/dlss` (use only that copy; an empty folder hides the runtime). Set in `~/.bashrc`, they apply
+to programs started from a terminal only, not from the app menu.
 
 ## Release builds
 

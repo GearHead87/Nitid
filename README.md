@@ -64,18 +64,18 @@ Three programs, the same engine:
 
 ```sh
 yay -S nitid-bin               # ready to use: the same files as the GitHub release (recommended)
-yay -S nitid-dlss-runtime      # optional: DLSS upscaling and DLSS frame generation
 ```
 
-NVIDIA's VFX runtime (`nitid-vfx-runtime`, about 600 MB, NVIDIA's license) comes with Nitid automatically. Nitid then
-appears in your app menu as **Nitid** and **Nitid Qt**, and in "Open with" for video files.
+NVIDIA's VFX and DLSS runtimes (`nitid-vfx-runtime`, about 600 MB, and `nitid-dlss-runtime`, about 65 MB, NVIDIA's
+licenses) come with Nitid automatically. Nitid then appears in your app menu as **Nitid** and **Nitid Qt**, and in
+"Open with" for video files.
 
 | AUR package | What it is |
 |---|---|
 | [`nitid-bin`](https://aur.archlinux.org/packages/nitid-bin) | Nitid ready to use (all three programs), installed in `/opt/nitid` |
 | [`nitid`](https://aur.archlinux.org/pkgbase/nitid) | Nitid built on your PC from source, as four packages: `libnitid` (the engine), `nitid`, `nitid-qt`, `nitid-cli`. Install only the ones you want. Building needs Arch's `cuda` package (5.4 GB) |
 | [`nitid-vfx-runtime`](https://aur.archlinux.org/packages/nitid-vfx-runtime) | NVIDIA's VFX runtime (AI upscaling and frame generation), downloaded from NVIDIA during install |
-| [`nitid-dlss-runtime`](https://aur.archlinux.org/packages/nitid-dlss-runtime) | NVIDIA's DLSS runtime, downloaded from NVIDIA during install (optional) |
+| [`nitid-dlss-runtime`](https://aur.archlinux.org/packages/nitid-dlss-runtime) | NVIDIA's DLSS runtime (DLSS upscaling and frame generation), downloaded from NVIDIA during install |
 
 ### Any other distribution (tarball)
 
@@ -86,7 +86,8 @@ appears in your app menu as **Nitid** and **Nitid Qt**, and in "Open with" for v
 3. Optional, an app menu entry: copy `share/applications/*.desktop` into `~/.local/share/applications` and
    `share/icons` into `~/.local/share/icons` (the entries expect `bin/` on your `PATH`).
 
-To check your setup: `nitid-cli info` (shows your GPU and which AI effects are ready).
+To check your setup: `nitid-cli info`. It shows your GPU, which AI effects are ready, and where each NVIDIA runtime
+was found; if one is missing, it says where it looked and how to install it.
 
 ## Use it
 

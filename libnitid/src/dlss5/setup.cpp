@@ -1,5 +1,7 @@
 #include "dlss5/setup.hpp"
 
+#include "core/runtime_search.hpp"
+
 #include <dlfcn.h>
 
 #include <algorithm>
@@ -159,7 +161,9 @@ bool locate(const std::string& proton, Setup& out, std::string* why)
     out.dll = env("NITID_DLSS5_DLL");
     if (!out.dll.empty() && !is_file(out.dll)) return fail("NITID_DLSS5_DLL: " + out.dll + " not found");
     if (out.dll.empty()) out.dll = dll_install_path();
-    if (!is_file(out.dll)) return fail("nvngx_dlssnr.dll is not installed (run nitid-setup-dlss5)");
+    if (!is_file(out.dll))
+        return fail("NVIDIA's nvngx_dlssnr.dll is not installed (not in " + runtime_search::pretty(fs::path(out.dll).parent_path().string()) +
+                    "): run nitid-setup-dlss5 /path/to/nvngx_dlssnr.dll with your own copy (Nitid can't download it)");
 
     // Proton.
     std::string steam;

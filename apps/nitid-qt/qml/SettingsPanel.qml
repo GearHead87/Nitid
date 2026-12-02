@@ -73,7 +73,8 @@ Panel {
         items: [{text: "VSR (NVIDIA AI)", value: 1, enabled: panel.caps.superRes},
                 {text: "DLSS (NVIDIA AI)", value: 4, enabled: panel.caps.dlssSuperRes},
                 {text: "FSR 1 (AMD)", value: 2}, {text: "NIS (NVIDIA)", value: 3}, {text: "Off", value: 0}]
-        tip: panel.caps.dlssSuperRes ? "Key: V" : "DLSS: " + (panel.caps.dlssError || "not available")
+        tip: (panel.caps.superRes ? "" : "VSR: " + (panel.caps.vfxError || "not available on this GPU") + "\n\n")
+             + (panel.caps.dlssSuperRes ? "Key: V" : "DLSS: " + (panel.caps.dlssError || "not available"))
         onPicked: (v) => nitid.setSetting("upscaler", v)
     }
     Choice {

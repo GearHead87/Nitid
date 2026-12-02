@@ -47,6 +47,16 @@ bool choice(const char* label, T& value, const std::pair<T, const char*> (&items
     return changed;
 }
 
+// A tooltip that wraps long text (e.g. why an effect is unavailable and where Nitid looked).
+void wrapped_tooltip(const std::string& text)
+{
+    ImGui::BeginTooltip();
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 36);
+    ImGui::TextUnformatted(text.c_str());
+    ImGui::PopTextWrapPos();
+    ImGui::EndTooltip();
+}
+
 void dim_text(const std::string& s)
 {
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
@@ -413,8 +423,13 @@ void PlayerUi::settings_panel(nitid::Engine& e, nitid::Settings& s, const nitid:
                                                            {Upscaler::Off, "Off"}};
     const bool ups_ok[] = {caps.super_res, caps.dlss_super_res, true, true, true};
     choice("Upscaler", s.upscaler, ups, ups_ok);
-    if (!caps.dlss_super_res && ImGui::IsItemHovered())
-        ImGui::SetTooltip("DLSS: %s", caps.dlss_error.empty() ? "not available" : caps.dlss_error.c_str());
+    if ((!caps.super_res || !caps.dlss_super_res) && ImGui::IsItemHovered()) {
+        std::string why;
+        if (!caps.super_res) why = "VSR: " + (caps.vfx_error.empty() ? std::string("not available on this GPU") : caps.vfx_error);
+        if (!caps.dlss_super_res)
+            why += (why.empty() ? "" : "\n\n") + std::string("DLSS: ") + (caps.dlss_error.empty() ? "not available" : caps.dlss_error);
+        wrapped_tooltip(why);
+    }
     if (s.upscaler == Upscaler::Dlss) {
         static const std::pair<DlssPreset, const char*> p[] = {
             {DlssPreset::Auto, "Auto"}, {DlssPreset::J, "J"}, {DlssPreset::K, "K"}, {DlssPreset::L, "L"}, {DlssPreset::M, "M"}};
@@ -451,10 +466,13 @@ void PlayerUi::settings_panel(nitid::Engine& e, nitid::Settings& s, const nitid:
     static const std::pair<Enhance, const char*> en[] = {{Enhance::Off, "Off"}, {Enhance::Dlss5, "DLSS 5 (neural rendering)"}};
     const bool en_ok[] = {true, caps.dlss5};
     choice("Enhance", s.enhance, en, en_ok);
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip(caps.dlss5 ? "DLSS 5 re-renders lighting, skin and materials. Runs NVIDIA's Windows DLL under Proton (%s).\nKey: E"
-                                     : "DLSS 5: %s",
-                          caps.dlss5 ? caps.dlss5_proton.c_str() : caps.dlss5_error.c_str());
+    if (ImGui::IsItemHovered()) {
+        if (caps.dlss5)
+            ImGui::SetTooltip("DLSS 5 re-renders lighting, skin and materials. Runs NVIDIA's Windows DLL under Proton (%s).\nKey: E",
+                              caps.dlss5_proton.c_str());
+        else
+            wrapped_tooltip("DLSS 5: " + caps.dlss5_error);
+    }
     if (s.enhance == Enhance::Dlss5) {
         // Layers: each runs on the previous one's result. Tabs, plus "+" to add one (up to kMaxDlss5Layers).
         int& count = s.dlss5_layer_count;
@@ -577,8 +595,7 @@ void PlayerUi::settings_panel(nitid::Engine& e, nitid::Settings& s, const nitid:
     const bool kinds_ok[] = {caps.frame_gen, caps.dlss_frame_gen, true};
     choice("Frame gen", s.frame_gen, kinds, kinds_ok);
     if (!caps.dlss_frame_gen && ImGui::IsItemHovered())
-        ImGui::SetTooltip("DLSS frame generation: %s",
-                          !caps.dlss_error.empty() ? caps.dlss_error.c_str() : "needs an RTX 40 / 50 GPU");
+        wrapped_tooltip("DLSS frame generation: " + (!caps.dlss_error.empty() ? caps.dlss_error : "needs an RTX 40 / 50 GPU"));
     if (s.frame_gen == FrameGen::VfxFrameGen) {
         static const std::pair<FrameGenQuality, const char*> q[] = {
             {FrameGenQuality::Low, "Low"}, {FrameGenQuality::Medium, "Medium"}, {FrameGenQuality::High, "High"}};

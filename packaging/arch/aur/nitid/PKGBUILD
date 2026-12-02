@@ -21,7 +21,7 @@ makedepends=(
   # everything the packages depend on
   nvidia-utils vulkan-icd-loader ffmpeg libass soundtouch fontconfig libpipewire dbus
   sdl3 qt6-base qt6-declarative qt6-wayland
-  nitid-vfx-runtime       # libnitid needs it at run time (pacman checks a split package's dependencies here)
+  nitid-vfx-runtime nitid-dlss-runtime  # libnitid needs them at run time (pacman checks a split package's dependencies here)
 )
 
 # NVIDIA's SDK files the build needs (pinned like packaging/linux/versions.env), fetched from NVIDIA's GitHub one by
@@ -99,9 +99,8 @@ package_libnitid() {
   pkgdesc='Nitid video enhancement engine (NVIDIA RTX): AI upscaling, frame generation, DLSS, subtitles; with the NVIDIA runtime setup scripts'
   # libpipewire, dbus: loaded at run time (screen capture, the screen-capture portal), so namcap can't see them
   depends=(nvidia-utils vulkan-icd-loader ffmpeg libass soundtouch fontconfig libpipewire dbus libgcc libstdc++ glibc bash
-           nitid-vfx-runtime)
-  optdepends=('nitid-dlss-runtime: DLSS upscaling and DLSS frame generation'
-              'v4l2loopback-dkms: the virtual camera (Nitid as a webcam)'
+           nitid-vfx-runtime nitid-dlss-runtime)
+  optdepends=('v4l2loopback-dkms: the virtual camera (Nitid as a webcam)'
               'v4l2loopback-utils: add a "Nitid Camera" device without reloading the driver'
               'polkit: password prompt to set up the virtual camera'
               'xdg-desktop-portal: enhancing a screen or window (screen capture)'

@@ -6,7 +6,7 @@
 
 cmake_minimum_required(VERSION 3.25)
 
-project(nitid VERSION 0.12.1 LANGUAGES CXX)
+project(nitid VERSION 0.12.2 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 
