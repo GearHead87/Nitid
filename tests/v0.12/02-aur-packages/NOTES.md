@@ -93,6 +93,10 @@ Clean install: the runtimes are 578 MB (VFX) and 64 MB (DLSS).
   - All three programs report 0.12.1.
   - The menu entries and icons are in `/usr/share`, and the runtimes in `/usr/lib/nitid`.
 
+- **0.12.2 (2026-12-02):** the release workflow published `nitid` and `nitid-bin` 0.12.2-1. The runtime recipes
+  were unchanged, so they were skipped. The AUR's git and search API show `nitid-bin` and `libnitid` depending on
+  `nitid-vfx-runtime` and `nitid-dlss-runtime`. Its cached web view showed 0.12.1 for a few minutes after the push.
+
 ## Not tested
 
 - **The real `/usr/lib/nitid` search for `nitid-bin`.** On this machine the packages are only unpacked into a
