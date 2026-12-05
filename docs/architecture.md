@@ -1,4 +1,4 @@
-# Nitid architecture (0.10)
+# Nitid architecture (0.12)
 
 How the code is organised, how a frame moves through it, and where each planned feature plugs in.
 For the overall plan see [PLAN.md](../PLAN.md); for build steps see [building.md](building.md).
@@ -37,7 +37,8 @@ Each is its own CMake project. The combined build links the in-tree engine; stan
 engine.cpp            Engine::Impl: owns everything below, drives one frame per call
 settings.cpp          to_string / parse helpers, settings as text (presets)
 presets.cpp           preset files ($XDG_CONFIG_HOME/nitid/presets)
-core/                 log (NITID_LOG=debug), errors, BoundedQueue, RunningAverage, cube_lut (.cube 3D LUT files)
+core/                 log (NITID_LOG=debug), errors, BoundedQueue, RunningAverage, cube_lut (.cube 3D LUT files),
+                      runtime_search (the folders searched for NVIDIA's runtimes and why each is listed; 0.12.2)
 gpu/                  VulkanContext (NVIDIA GPU picked explicitly, dynamic rendering on), CudaContext (UUID-matched,
                       *blocking* stream), interop (Vulkan buffers/semaphores shared with CUDA), Kernels (embedded
                       PTX), SpatialScaler (FSR 1 / NIS), vk_resources (images, command buffer + fence for the
@@ -46,14 +47,18 @@ gpu/                  VulkanContext (NVIDIA GPU picked explicitly, dynamic rende
   kernels/scale.cu    FSR 1 EASU + RCAS, NIS NVScaler (CUDA ports of the MIT shaders)
   kernels/adjust.cu   FXAA, colour grading + trilinear 3D LUT (Adjuster: picture adjustments, RCAS for sharpening)
                       (color.cu also: RGBA8 -> NV12 for NVENC, RGBA8 -> YUYV with scale-to-fit for the camera)
-audio/                AudioPlayer (own FFmpeg demuxer + decoder thread, PipeWire stream, follows the picture),
+audio/                AudioPlayer (own FFmpeg demuxer + decoder thread, PipeWire stream, follows the picture, SoundTouch
+                      tempo for playback speed),
                       av_sync.hpp (the resampling controller)
 platform/             PipeWire and libdbus loaded at run time (sound, screen capture, portal)
 input/                FrameSource interface (next, recycle, seek; live: try_next); FfmpegFileSource (decoder thread,
                       NVDEC + GPU colour conversion, CPU fallback, frame-exact seek); SceneCutDetector;
                       PipeWireCapture (live video: DMA-BUF via Vulkan on a second queue, or shared memory; newest
                       frame only); ScreenCastPortal (desktop portal over D-Bus, restore token)
-vfx/                  VFX runtime loader (dlopen), SuperRes (VSR), FrameGen (VFG, Timestep mode)
+vfx/                  VFX runtime loader (dlopen; the app's folder or NITID_VFX_DIR only, else per-user copy, next to
+                      libnitid, /usr/lib/nitid, developer build), SuperRes (VSR), FrameGen (VFG, Timestep mode)
+subtitles/            SubtitleSource (the video's tracks and external files through FFmpeg), SubtitleRenderer (libass /
+                      picture subtitles -> one premultiplied RGBA image at the target size; 0.11)
 dlss/                 Runtime (finds + loads libnitid-dlss.so and NVIDIA's DLSS runtime, starts NGX on the device),
                       SuperRes (DLSS SR: CUDA buffer -> shared buffer -> Vulkan image -> DLSS -> back), FrameGen
                       (DLSS-G: all frames of a pair in one submission, kept until the pair changes)
@@ -70,6 +75,7 @@ output/               Presenter interface (0.9) with SwapchainPresenter (own hig
                       capture hook) and TexturePresenter (0.9: the same picture into one image the app samples,
                       recorded into the app's command buffer, 4 rotating upload buffers); video_blit (the picture:
                       letterbox + compare split blit, shared by both),
+                      SubtitleLayer (draws the subtitle image over the window picture with Vulkan; 0.11),
                       Recorder (NVENC through libavcodec on FFmpeg CUDA frames of Nitid's context, own CUDA stream;
                       sound copied from the file), V4l2Camera (v4l2loopback, YUYV, own CUDA stream, fixed-rate schedule)
 third_party/          NIS_Config.h (MIT), license texts of FSR 1 / NIS
@@ -191,7 +197,8 @@ FFmpeg/NVDEC ─► NV12 (CUDA) ─►     Pipeline::produce(next grid position)
 | Virtual camera (5) | ✅ 0.8: `output/v4l2_camera.*`; `nitid-cli camera`; player `--camera` / F10 | needs v4l2loopback loaded (root, once per boot); since 0.10.2 the players load it on F10 after the desktop's password prompt (polkit) |
 | Playback speed (0.12) | ✅ `Engine::set_speed`: `DisplayClock::tick(..., speed)`, the render-ahead step (frames per refresh) scaled, `AudioPlayer::set_speed` (SoundTouch tempo before the ring; one ring sample = speed / 48000 s of the file) | SoundTouch (bundled) |
 | Subtitles (0.11) | ✅ `subtitles/` (tracks from the video demuxer + external files through FFmpeg, libass / picture subtitles -> one premultiplied RGBA image), `output/subtitle_layer.*` (drawn over the window picture with Vulkan, after upscaling and frame generation), CUDA blend for recordings / camera / export | libass, FriBidi, HarfBuzz (bundled), fontconfig + FreeType (host) |
-| Arch package (5) | `packaging/arch/PKGBUILD` | postponed |
+| Arch package (5) | ✅ 0.12.1: `packaging/arch/aur/` (`nitid-bin`, `nitid` split into `libnitid` / `nitid` / `nitid-qt` / `nitid-cli`, `nitid-vfx-runtime`, `nitid-dlss-runtime`), published by `.github/workflows/aur.yml` | the runtime packages install into `/usr/lib/nitid`; since 0.12.2 Nitid depends on both |
+| Finding NVIDIA's runtimes (0.12.1, 0.12.2) | ✅ `core/runtime_search.hpp`, `vfx/vfx_api.cpp`, `dlss/runtime.cpp`, `dlss5/setup.cpp`; `Capabilities::*_dir` / `*_found_by` | `nitid-cli info` shows the folder and why; the search order is in [building.md](building.md) |
 | Shared app core (7) | ✅ 0.9: `apps/core/` (`Player`, `parse_app_options`, keys, stats text) | `nitid` identical to 0.8.0 (tests/v0.9/01) |
 | Qt Quick interface (7) | ✅ 0.9: engine texture output (`output/texture_presenter.*`, spike Q1); 0.10: `apps/nitid-qt/` | Qt adopts the engine's instance + device; engine calls on Qt's render thread; tarball bundles Qt 6.12.1 |
 | More CLI commands | `apps/nitid-cli/src/commands/<name>.cpp` + register in `commands.hpp` | one file per subcommand |

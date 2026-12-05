@@ -19,11 +19,14 @@ shader logic, and runs on NVIDIA's Linux SDKs.
 | Nitid 0.5 (Phase 4) | ✅ Done (2026-11-28): DLSS Super Resolution (presets, DLAA, up to 3x) and DLSS Frame Generation (full / lite, 2x–6x) natively, motion vectors from hardware optical flow, DLSS code in a separate module (`libnitid-dlss.so`), `nitid-setup-dlss`. On compressed video both stay below VSR / VFX in quality; DLSS-G lite is the cheap high-multiplier option. The shader optical-flow fallback was dropped (every DLSS-capable GPU has the flow engine). DLSS 5 (neural rendering) is not available on Linux (spike S10). Tests: [tests/v0.5/README.md](tests/v0.5/README.md). |
 | Nitid 0.6 (DLSS 5) | ✅ Done (2026-11-29): DLSS Neural Rendering as an "Enhance" stage (styles, intensity, placement before / after upscaling), running NVIDIA's Windows DLL in a MinGW-built helper under the user's Steam Proton (Vulkan all the way, frames through a `/dev/shm` file without CPU copies). 4.8 ms per 1080p frame; works with every upscaler, both frame generators and screen capture. The DLL is user-supplied (`nitid-setup-dlss5`). Spikes S11, S12; tests: [tests/v0.6/README.md](tests/v0.6/README.md). |
 | Nitid 0.7 (DLSS 5 layers) | ✅ Done (2026-11-29): up to 4 DLSS 5 layers (Veyra-style stacking) in one helper round trip, each with model controls (style, intensity, local tone, local structure, skin) and mix controls (strength, brightness / colour change; a compute shader in the helper). One layer = 0.6.0 bit for bit; +4.3 ms and ~400 MB per extra layer at 1080p. Screen capture asks which screen or window every time (W / "Change..." to switch). Tests: [tests/v0.7/README.md](tests/v0.7/README.md). |
-| Nitid 0.8 (Phase 5) | ✅ Done (2026-11-29): picture adjustments (FXAA, RCAS sharpening, colour, 3D LUT), presets (`--preset`, panel, `nitid-cli presets`), configurable keys (keys.conf), `nitid-cli export` (NVENC HEVC / H.264 / AV1, sound copied sample-exact, 20x real time at 1080p), recording in the player (F9, sound in sync, pause-aware), virtual camera (v4l2loopback, 60 fps, also from screen capture). Spike M5 done. Postponed by the user: gamepad, Arch package, Phase 6. Tests: [tests/v0.8/README.md](tests/v0.8/README.md). |
+| Nitid 0.8 (Phase 5) | ✅ Done (2026-11-29): picture adjustments (FXAA, RCAS sharpening, colour, 3D LUT), presets (`--preset`, panel, `nitid-cli presets`), configurable keys (keys.conf), `nitid-cli export` (NVENC HEVC / H.264 / AV1, sound copied sample-exact, 20x real time at 1080p), recording in the player (F9, sound in sync, pause-aware), virtual camera (v4l2loopback, 60 fps, also from screen capture). Spike M5 done. Postponed by the user: gamepad, Arch package (done later, in 0.12.1), Phase 6. Tests: [tests/v0.8/README.md](tests/v0.8/README.md). |
 | Nitid 0.9 (Phase 7, part 1) | ✅ Done (2026-11-29): shared app core (`apps/core`: Player, options, keys, stats text) used by `nitid`, identical to 0.8.0 (help, keys, window images bit for bit, scripted run); engine texture output (`attach_texture_output`, `render_texture_frame`); spike Q1: Qt Quick on Nitid's Vulkan device, picture bit for bit = `nitid`, 165 fps at 165 Hz with and without frame gen. Tests: [tests/v0.9/README.md](tests/v0.9/README.md), [Q1](tools/spikes/q1-qt-quick/NOTES.md). |
 | Nitid 0.10 (Phase 7, part 2) | ✅ Done (2026-11-30): `nitid-qt`, a Qt Quick interface with the same features as `nitid` (same options, keys, presets; picture bit for bit, same scripted behaviour and timing); Qt 6.12.1 bundled in the tarball; Arch build from source in CI (also builds nitid-qt against Arch's Qt). Tests: [tests/v0.10/README.md](tests/v0.10/README.md). |
+| Nitid 0.10.1, 0.10.2 (fixes) | ✅ Done (2026-11-30): 0.10.1: `nitid-qt` no longer freezes after switching to fullscreen and back, and its controls follow the mouse. 0.10.2: the virtual camera sets itself up (the desktop's password prompt loads v4l2loopback, or adds a "Nitid Camera" device next to OBS's). Tests: [tests/v0.10/README.md](tests/v0.10/README.md). |
 | Nitid 0.11 (subtitles) | ✅ Done (2026-11-30): subtitles in both players: the video's tracks (SRT, ASS/SSA, WebVTT, mov_text, PGS, VobSub, DVB; fonts the file carries) and external files (auto-loaded beside the video, dialog, drag and drop; UTF-8 / UTF-16 / chosen encoding), drawn with libass after upscaling and frame generation at the window's resolution; Subtitles button and panel (track, delay, font, size, colours, outline / shadow / box, height, black bars, ASS style, encoding, languages); keys J / Y / - / = / T; preferred languages, default and forced tracks; subtitles.conf; burnt into recordings / the camera (option) and `nitid-cli export --sub`. libass, FriBidi, HarfBuzz bundled. Tests: [tests/v0.11/README.md](tests/v0.11/README.md). |
 | Nitid 0.12 (playback speed) | ✅ Done (2026-12-01): 0.25x to 4x for files in both players (speed button and menu, keys 8 / 9 / Backspace, `--speed`, title); display clock and frame planner at the speed, frame generation fills slow motion, sound pitch kept with SoundTouch (bundled), A/V sync scaled; recordings stay in video time. Tests: [tests/v0.12/README.md](tests/v0.12/README.md). |
+| Nitid 0.12.1 (AUR packages) | ✅ Done (2026-12-01): the Arch package postponed in 0.8. On the AUR: `nitid-bin` (the release, prebuilt), `nitid` (built from source, split into `libnitid` / `nitid` / `nitid-qt` / `nitid-cli`), `nitid-vfx-runtime` and `nitid-dlss-runtime` (NVIDIA's runtimes, downloaded from NVIDIA during install into `/usr/lib/nitid`); published by the release workflow after a build, namcap and clean-install test. Also the app icon, the MIT license, app menu entries (`nitid.desktop`, `nitid-qt.desktop`), and runtimes found in `/usr/lib/nitid`. Tests: [tests/v0.12/02](tests/v0.12/02-aur-packages/NOTES.md). |
+| Nitid 0.12.2 (finding the runtimes) | ✅ Done (2026-12-02): `nitid-bin` and `nitid` depend on `nitid-dlss-runtime` too; `nitid-cli info` shows each NVIDIA runtime's folder and why it was used; a missing runtime's message names the AUR package and the setup script and lists the folders searched (wrapped tooltips in both players); `NITID_VFX_DIR` means only that folder, like `NITID_DLSS_DIR`. Tests: [tests/v0.12/03](tests/v0.12/03-runtime-messages/NOTES.md). |
 | Later | Everything left out of the earlier phases is listed under [To do later](#to-do-later). |
 
 ## To do later
@@ -35,10 +38,16 @@ Things left out of the phases so far, so nothing is lost. None is being worked o
 | Item | From | Notes |
 |---|---|---|
 | Gamepad control | Phase 5 (0.8) | SDL3 gamepad buttons → the same actions as keys.conf (play / pause, seek, presets, record, camera). |
-| Arch package | Phase 5 (0.8) | `packaging/arch/PKGBUILD` (AUR); NVIDIA's runtimes downloaded at install like `nitid-setup-vfx`. Could also ship a `modprobe.d` / `modules-load.d` file so v4l2loopback loads at boot, and a polkit action + fixed helper (`/usr/lib/nitid/`) so the camera prompt says "Nitid needs to load the virtual camera driver" instead of the raw `modprobe` line (0.10.2 uses pkexec directly, which a tarball can do). |
 | Moonlight and PS5 / Xbox Remote Play inputs | Phase 6 | moonlight-common-c, chiaki-ng: stream frames straight into the pipeline. |
 | Live subtitle translation | Phase 6 | whisper.cpp. |
-| Separate packages (`libnitid`, `nitid`, `nitid-cli`) | Phase 6 | Only if needed; today they ship together. |
+
+**Done since** (kept here so the history is clear)
+
+| Item | From | Done in |
+|---|---|---|
+| Arch package | Phase 5 (0.8) | ✅ 0.12.1: the AUR packages (`nitid-bin`, `nitid`, the two runtime packages), `packaging/arch/aur/` |
+| Separate packages (`libnitid`, `nitid`, `nitid-cli`) | Phase 6 | ✅ 0.12.1, on the AUR: `nitid` is split into `libnitid` / `nitid` / `nitid-qt` / `nitid-cli`. The tarball and `nitid-bin` still ship everything together. |
+| License (was waiting on the user) | Decisions | ✅ **MIT** (2026-12-01, [LICENSE](LICENSE)). Nitid reuses no Veyra code; MIT also sits well with the NVIDIA SDK code in the DLSS module and the LGPL libraries the tarball bundles. |
 
 **Left out while building (smaller gaps)**
 
@@ -49,20 +58,22 @@ Things left out of the phases so far, so nothing is lost. None is being worked o
 | Recording a file across a seek | Phase 5 (0.8) | A seek ends the recording, because the copied sound must stay continuous. Would need sound re-encoding or a new segment per seek. | medium |
 | Sound with screen capture | Phase 3 (0.4) | Live input is video only (no sound capture, so recordings of it have no sound). PipeWire can capture the desktop's sound. | medium |
 | Frame generation HIGH misses some refreshes | Phase 2 (0.3) | 0–50 missed in 12 s at 165 Hz when a ~10 ms generation burst holds the GPU at the wrong moment; MEDIUM (the default) is clean. | investigation |
+| The players' missing-runtime tooltips seen on screen | 0.12.2 | The text is tested (it is `nitid-cli info`'s, tests/v0.12/03) and both players build, but nobody has hovered over a greyed-out choice yet to check the wrapping and size. Start a player with `NITID_VFX_DIR` / `NITID_DLSS_DIR` pointing at an empty folder and hover over Upscaler, Enhance and Frame gen. | minutes |
+| Virtual camera extras in the AUR packages | Arch package (0.12.1) | A `modules-load.d` / `modprobe.d` file so v4l2loopback loads at boot, and a polkit action + fixed helper in `/usr/lib/nitid/` so the prompt says "Nitid needs to load the virtual camera driver" instead of the raw `modprobe` line. Today the packages work like the tarball (pkexec, 0.10.2). | small |
 
 **Waiting on hardware or a later decision**
 
 | Item | From | Notes |
 |---|---|---|
-| HDR: TrueHDR + HDR10 output | Phase 0 / Phase 2 (0.3) | VFX TrueHDR runs (1.1 ms at 4K, spike V4) but HDR output (spikes M3, H1) and viewing were postponed. Last Veyra feature Nitid lacks. |
+| HDR: TrueHDR + HDR10 output | Phase 0 / Phase 2 (0.3) | VFX TrueHDR runs (1.1 ms at 4K, spike V4) but HDR output (spikes M3, H1) and viewing were postponed. The biggest Veyra feature Nitid still lacks (the others: capture card, SMAA, gamepad). |
 | Capture card input | Phase 0 / Phase 3 (0.4) | Spikes M6, S8 skipped: no capture card to test with. |
+| Other distribution packages | 0.12.1 | Not asked for yet. Today: the AUR and the GitHub tarball (which runs on Ubuntu 24.04+, Debian 13+, Fedora 39+). Possible later: .deb, .rpm, AppImage, Flathub. |
 
 **Waiting on the user**
 
 | Item | Notes |
 |---|---|
 | G1–G5 (game results) | Spikes run by the user, results not reported yet ([tools/spikes/README.md](tools/spikes/README.md)). |
-| License | ✅ **MIT** (2026-12-01, [LICENSE](LICENSE)). Nitid reuses no Veyra code; MIT also sits well with the NVIDIA SDK code in the DLSS module and the LGPL libraries the tarball bundles. |
 
 ## Phase 0 findings (what changed in the plan)
 
@@ -113,7 +124,7 @@ What testing it changed or confirmed:
 
 ## 1. Goal
 
-An engine plus two apps that take **a video file, a capture card, or your screen**, and enhance it
+An engine plus apps that take **a video file, a capture card, or your screen**, and enhance it
 live on an RTX GPU:
 
 - AI upscaling (VFX SDK VSR, or DLSS on video the way Veyra does it)
@@ -125,36 +136,42 @@ live on an RTX GPU:
 |---|---|
 | **libnitid** | The engine: inputs, GPU pipeline, NVIDIA AI effects, display, recording. No UI code. |
 | **nitid** | The GUI player you run day to day (SDL3 window + ImGui overlay). |
+| **nitid-qt** | The same player with a desktop-style Qt Quick interface (added in Phase 7, 0.10). |
 | **nitid-cli** | No window: export files, benchmarks, virtual camera, automated tests. |
 
 **Target:** Linux (Wayland first, KDE tested), NVIDIA RTX GPUs. Frame generation needs RTX 40 or 50.
 
 ## 2. Tech stack
 
+What Nitid is actually built with (updated 2026-12-05; the first plan had HLSL shaders through DXC, volk / VMA,
+toml++ / spdlog and an optical-flow shader fallback, none of which was needed).
+
 | Layer | Choice | Used in | Why |
 |---|---|---|---|
 | Language | **C++23** | all | All NVIDIA SDKs, Vulkan and FFmpeg have C/C++ APIs, and Veyra is C++ too |
 | Build | CMake + Ninja; **each component is its own CMake project** | all | Build together or separately (see section 6) |
-| GPU | **Vulkan 1.3+** with volk and VMA (Vulkan Memory Allocator) | libnitid | Replaces DirectX 12. DLSS has Linux support only through Vulkan. |
-| Shaders | HLSL compiled to SPIR-V with **DXC** | libnitid | Lets us reuse Veyra's HLSL compute shaders (color, optical flow, sharpening) with small changes |
-| AI upscaling | **NVIDIA VFX SDK**: VideoSuperRes | libnitid | Built for video |
-| AI frame gen (video) | **NVIDIA VFX SDK**: VideoFrameGeneration | libnitid | The same SDK Veyra uses for this |
-| SDR to HDR | **NVIDIA VFX SDK**: TrueHDR | libnitid | Replaces RTX Video HDR |
-| DLSS | **NVIDIA DLSS SDK 310.9.16**: `libnvidia-ngx-dlss.so`, `libnvidia-ngx-dlssg.so` | libnitid | Veyra-style DLSS upscaling and Frame Gen on video |
-| Motion estimation | **`VK_NV_optical_flow`** (hardware), with a GPU shader fallback ported from Veyra | libnitid | Motion vectors for DLSS |
-| Sharing frames between CUDA and Vulkan | `VK_KHR_external_memory_fd` + `cudaImportExternalMemory` | libnitid | The VFX SDK runs on CUDA, and this avoids copying frames through the CPU |
-| Decoding | **FFmpeg** with NVDEC or Vulkan hardware decoding | libnitid | Files, network streams, RTSP |
-| Capture card | **V4L2**, with frames passed straight into Vulkan (DMA-BUF) | libnitid | Uses the capture card's own frames without copying them |
+| GPU | **Vulkan 1.3** (dynamic rendering) + **CUDA** (driver API), sharing memory and semaphores | libnitid | DLSS has Linux support only through Vulkan; the VFX SDK runs on CUDA |
+| Image processing | **CUDA kernels** (colour conversion, FSR 1 / NIS ports, FXAA, colour, 3D LUT), compiled to PTX and embedded | libnitid | Frames already live in CUDA memory for the VFX SDK |
+| Vulkan shaders | GLSL → SPIR-V with glslc, committed as `*.spv.inc` | libnitid (subtitles), DLSS 5 helper (layer mix) | Only two small shaders, so no shader compiler is needed to build |
+| AI upscaling | **NVIDIA VFX SDK**: VideoSuperRes | libnitid | Built for video (the default upscaler) |
+| AI frame gen (video) | **NVIDIA VFX SDK**: VideoFrameGeneration | libnitid | The same SDK Veyra uses for this (the default frame generator) |
+| SDR to HDR | **NVIDIA VFX SDK**: TrueHDR | – | Postponed with HDR output (see To do later) |
+| DLSS | **NVIDIA DLSS SDK 310.9.16**: `libnvidia-ngx-dlss.so`, `libnvidia-ngx-dlssg.so` | `libnitid-dlss.so` (separate module) | Veyra-style DLSS upscaling and Frame Gen on video |
+| DLSS 5 | NVIDIA's Windows `nvngx_dlssnr.dll` (user-supplied) in a MinGW helper under Steam's Proton | `dlss5-helper/` | NVIDIA ships no Linux version yet (spikes S10–S12) |
+| Motion estimation | **`VK_NV_optical_flow`** (hardware) | libnitid | Motion vectors for DLSS; every DLSS-capable GPU has the flow engine, so the shader fallback was dropped |
+| Decoding | **FFmpeg** with NVDEC, colour conversion on the GPU | libnitid | Files of any common format |
 | Screen capture | **xdg-desktop-portal + PipeWire** (DMA-BUF) | libnitid | The standard way to capture the screen on Wayland |
-| Audio | **PipeWire** | libnitid | Low-latency capture-card audio and keeping sound in sync with video |
-| Recording | FFmpeg with **NVENC** (H.264, HEVC, AV1) | libnitid | Records the enhanced output |
-| Virtual camera | **v4l2loopback** | libnitid | OBS and Discord can use the enhanced feed |
-| Presets / logs | toml++ / spdlog | libnitid | Presets in TOML, shared by both apps |
-| Window and input | **SDL3** | nitid | Wayland, Vulkan, fullscreen, gamepads |
-| UI | **Dear ImGui** drawn over the video | nitid | Simple, fast, suited to a live tool. A Qt/QML interface can come later. |
-| Command line | CLI11 | nitid-cli | Subcommands and flags |
+| Capture card | V4L2 | – | Not built: no card to test with |
+| Audio | **PipeWire**; **SoundTouch** for playback speed (bundled) | libnitid | Sound kept in sync with the picture; pitch kept at other speeds |
+| Subtitles | **libass**, FriBidi, HarfBuzz (bundled); fontconfig + FreeType (host) | libnitid | Every common text and picture subtitle format, drawn at the window's resolution |
+| Recording / export | FFmpeg with **NVENC** (H.264, HEVC, AV1) | libnitid | Records the enhanced output |
+| Virtual camera | **v4l2loopback** | libnitid | OBS, Discord and Zoom can use the enhanced feed |
+| Presets / keys / logs | Own `key = value` files (presets, keys.conf, subtitles.conf); own small logger (`NITID_LOG`) | libnitid, apps/core | No extra libraries needed |
+| Window and input | **SDL3** | nitid, apps/core | Wayland, Vulkan, fullscreen (gamepads: postponed) |
+| UI | **Dear ImGui** drawn over the video (`nitid`); **Qt Quick 6** on Nitid's Vulkan device (`nitid-qt`, 0.10) | nitid, nitid-qt | A light overlay player and a desktop-style one, the same features |
+| Command line | CLI11 | nitid-cli, apps/core | Subcommands and flags |
 | License | **MIT** (decided 2026-12-01) | all | No Veyra code is reused; GPL would clash with the NVIDIA SDK code in the DLSS module |
-| Packaging | Arch `PKGBUILD`: one `nitid` package now, split into `libnitid` / `nitid` / `nitid-cli` later | all | The VFX SDK is downloaded during install, like vsr-player does |
+| Packaging | GitHub release tarball (FFmpeg, SDL3, Qt and the rest bundled); Arch Linux: the AUR (`nitid-bin`, `nitid` split into `libnitid` / `nitid` / `nitid-qt` / `nitid-cli`) | all | NVIDIA's runtimes are never bundled: `nitid-vfx-runtime` / `nitid-dlss-runtime` or the `nitid-setup-*` scripts download them from NVIDIA |
 
 ## 3. How frames flow
 
@@ -163,46 +180,56 @@ live on an RTX GPU:
 ┌────────────┐    ┌──────────────┐    ┌──────────────────────┐    ┌──────────────┐
 │ File/FFmpeg│    │ YUV → RGB    │    │ Upscale (choose one):│    │ Vulkan window│
 │ Capture    │──▶ │ linear color,│──▶ │  VFX VSR / DLSS SR / │──▶ │ even frame   │
-│ PipeWire   │    │ HDR, scaling │    │  NIS / FSR1          │    │ timing, HDR, │
-└────────────┘    └──────┬───────┘    │ TrueHDR (optional)   │    │ VRR          │
+│ PipeWire   │    │ (CUDA)       │    │  NIS / FSR1          │    │ timing,      │
+└────────────┘    └──────┬───────┘    │ DLSS 5 (optional)    │    │ subtitles    │
                          │            │ Sharpen / LUT / color│    ├──────────────┤
                          ▼            │ Frame gen (choose):  │    │ NVENC record │
                   ┌──────────────┐    │  VFX VFG / DLSS-G    │    │ Virtual cam  │
                   │ Optical flow │──▶ │  (motion vectors +   │    └──────────────┘
-                  │ NVOF / shader│    │   flat depth)        │
+                  │ NVOF         │    │   flat depth)        │
                   └──────────────┘    └──────────────────────┘
         ◀──────────────────────── all inside libnitid ────────────────────────▶
 
    nitid (GUI): changes settings, reads stats, draws the ImGui overlay through the
                 engine's per-frame overlay hook
+   nitid-qt:    the same through the shared app core; Qt owns the window, the engine draws into a texture
    nitid-cli:   same settings and stats, no window (export, benchmark, virtual cam)
 ```
 
-Frames stay on the GPU the whole way. CUDA and Vulkan share memory, so nothing is copied through the CPU.
+As built, the first plan's "linear colour, HDR" preparation and TrueHDR / HDR output are not there (HDR is
+postponed); the capture card input was skipped. Frames stay on the GPU the whole way. CUDA and Vulkan share memory, so nothing is copied through the CPU.
 
 ## 4. Features compared with Veyra
 
-| Veyra (Windows) | Nitid (Linux) | Component | Phase |
+✅ done, ⏳ not done (see To do later), ➖ left out.
+
+| Veyra (Windows) | Nitid (Linux) | Component | Phase / version |
 |---|---|---|---|
-| Video file playback with audio | ✅ FFmpeg + PipeWire | libnitid, nitid | 1 |
-| Capture card | ✅ V4L2, with frames passed straight into Vulkan | libnitid | 3 |
-| Screen capture / game mode | ✅ PipeWire portal | libnitid | 3 |
-| Driver RTX VSR | ➡️ **VFX SDK VSR**, including denoise and deblur modes | libnitid | 2 |
-| RTX Video HDR | ➡️ **VFX SDK TrueHDR** | libnitid | 2 |
-| Video frame generation (VFX SDK) | ✅ Same SDK, 2–4x | libnitid | 2 |
-| DLSS upscaling on video | ✅ Optical flow + flat depth + DLSS SR (presets K, M, L) | libnitid | 4 |
-| DLSS Frame Gen on video | ✅ DLSS-G with up to 5 generated frames (6x) | libnitid | 4 |
-| FSR / NIS spatial upscaling | ✅ Shaders (MIT license) | libnitid | 1 |
-| Sharpening, FXAA/SMAA, 3D LUT, color controls | ✅ Compute shaders | libnitid | 5 |
-| Side-by-side original vs. enhanced | ✅ | nitid | 2 |
-| Per-stage GPU timing and stats overlay | ✅ Vulkan timestamp queries | libnitid (stats), nitid (overlay) | 1–2 |
-| Recording and export | ✅ NVENC | libnitid, nitid-cli | 5 |
-| Virtual camera | ✅ v4l2loopback | libnitid, nitid-cli | 5 |
-| Presets, hotkeys, gamepad control | ✅ | libnitid (presets), nitid (input) | 5 |
-| — (new in Nitid) | Headless benchmarks and automated quality tests | nitid-cli | 1–2 |
+| Video file playback with audio | ✅ FFmpeg (NVDEC) + PipeWire, sound kept in sync | libnitid, players | 1 / 0.2 |
+| Capture card | ⏳ V4L2: skipped, no card to test with | libnitid | 3 |
+| Screen capture / game mode | ✅ PipeWire portal, low-latency and smooth live modes | libnitid | 3 / 0.4 |
+| Driver RTX VSR | ✅ replaced by **VFX SDK VSR** (the default upscaler), with denoise and deblur clean-up modes | libnitid | 2 / 0.1, 0.3 |
+| RTX Video HDR | ⏳ **VFX SDK TrueHDR**: runs (spike V4), postponed with HDR output | libnitid | 2 |
+| Video frame generation (VFX SDK) | ✅ Same SDK, up to one new frame per display refresh (24 fps → 165 Hz) | libnitid | 2 / 0.1, 0.3 |
+| DLSS upscaling on video | ✅ Optical flow + flat depth + DLSS SR (presets, DLAA, up to 3x) | libnitid | 4 / 0.5 |
+| DLSS Frame Gen on video | ✅ DLSS-G full / lite, 2x–6x | libnitid | 4 / 0.5 |
+| DLSS 5 neural rendering, stacked layers | ✅ up to 4 layers, through Proton (user-supplied DLL) | libnitid, `dlss5-helper/` | 0.6, 0.7 |
+| FSR / NIS spatial upscaling | ✅ CUDA ports of the MIT shaders | libnitid | 1 / 0.2 |
+| Sharpening, FXAA, 3D LUT, color controls | ✅ CUDA kernels (RCAS sharpening, FXAA, colour, .cube LUTs) | libnitid | 5 / 0.8 |
+| SMAA | ⏳ FXAA covers it for now | libnitid | 5 |
+| Side-by-side original vs. enhanced | ✅ draggable split line | libnitid, players | 2 / 0.3 |
+| Per-stage timing and stats overlay | ✅ per-stage times (decode, upload, upscale, frame gen, optical flow, DLSS 5), missed refreshes, display latency | libnitid (stats), players (overlay) | 1–2 |
+| Recording and export | ✅ NVENC (HEVC, H.264, AV1): player recording (F9), `nitid-cli export` | libnitid, players, nitid-cli | 5 / 0.8 |
+| Virtual camera | ✅ v4l2loopback, sets itself up through the desktop's password prompt (0.10.2) | libnitid, players, nitid-cli | 5 / 0.8 |
+| Presets, hotkeys | ✅ presets, keys.conf | libnitid (presets), apps/core (keys) | 5 / 0.8 |
+| Gamepad control | ⏳ postponed by the user | apps/core | 5 |
+| — (new in Nitid) | ✅ Headless benchmarks and automated quality tests | nitid-cli | 1–2 |
+| — (new in Nitid) | ✅ A second, Qt Quick player (`nitid-qt`) with the same features | nitid-qt | 7 / 0.10 |
+| — (new in Nitid) | ✅ Subtitles (the video's tracks and files, libass), playback speed 0.25x–4x | libnitid, players | 0.11, 0.12 |
+| — (new in Nitid) | ✅ Arch Linux packages on the AUR | packaging | 0.12.1 |
 | Moonlight / PS5 / Xbox streaming | ⏳ Later: moonlight-common-c, chiaki-ng | libnitid | 6 |
 | Real-time subtitle translation | ⏳ Later: whisper.cpp | libnitid | 6 |
-| **Not included** | Driver RTX VSR (not on Linux), AMD/Intel AI backends, RTX 30 Frame Gen unlock patches, Windows-specific features | – | – |
+| **Not included** | ➖ Driver RTX VSR (not on Linux), AMD/Intel AI backends, RTX 30 Frame Gen unlock patches, Windows-specific features | – | – |
 
 ## 5. Phases
 
@@ -255,50 +282,63 @@ counts as done when it is in both apps.
   refreshes at 165 Hz with frame generation, capture → screen delay). The engine gains an output where Qt owns
   the swapchain.
 - **0.10: `nitid-qt`.** `apps/nitid-qt`: QML interface + a thin C++ bridge to the app core, the same features as
-  `nitid`, its own tests, and Qt (6.8+) bundled in the Linux tarball (Ubuntu 24.04 has only Qt 6.4).
+  `nitid`, its own tests, and Qt bundled in the Linux tarball (built: Qt 6.7+ is needed, 6.12.1 is bundled; Ubuntu 24.04 has only Qt 6.4).
 
 **Rough time:** Phases 0–3 give a useful app in about 4–6 weeks. Phase 4 adds another 2–4 weeks,
 because frame timing and artifact fixes take time. These are estimates.
 
 ## 6. Code layout
 
-One repo with three components. Each component is its own CMake project, so it can be built
-on its own and later shipped as a separate package. Today they are built and shipped together.
+One repo: the engine and three apps. Each is its own CMake project, so it can be built on its own and shipped as a
+separate package (the AUR's `nitid` does: `libnitid` / `nitid` / `nitid-qt` / `nitid-cli`). The release tarball
+and `nitid-bin` ship them together.
 
-As built in 0.1 (details and where each planned feature goes: [docs/architecture.md](docs/architecture.md)):
+As built in 0.12 (each folder in detail: [docs/architecture.md](docs/architecture.md)):
 
 ```
 nitid/
-  CMakeLists.txt          combined build (all components)
+  CMakeLists.txt          combined build (engine + all apps)
   libnitid/               engine library → libnitid.so + CMake package "libnitid"
     include/nitid/        public API (the only thing apps may include)
     src/
-      engine.cpp   Engine implementation (drives one frame per call)
-      core/        log, errors, queue, timing helpers
-      gpu/         Vulkan device, CUDA context, Vulkan↔CUDA sharing, embedded CUDA kernels (kernels/*.cu)
-      input/       FrameSource: ffmpeg file (now); pipewire screen, v4l2 capture (later); scene cuts
-      vfx/         VFX runtime loader, VSR, frame generation (TrueHDR later)
-      pipeline/    upscale → frame gen chain, display clock, size maths
-      output/      swapchain presenter (NVENC recorder, virtual camera later)
-      (later)      audio/, ngx/ (DLSS), motion/ (optical flow), effects/ (NIS, FSR1, LUT, sharpen)
+      engine.cpp   Engine implementation (drives one frame per call); settings.cpp, presets.cpp
+      core/        log, queue, timing helpers, .cube LUTs, runtime_search (where NVIDIA's runtimes are looked for)
+      gpu/         Vulkan device, CUDA context, Vulkan↔CUDA sharing, CUDA kernels (kernels/*.cu), FSR 1 / NIS,
+                   picture adjustments, optical flow
+      audio/       sound player (PipeWire), A/V sync, playback speed (SoundTouch)
+      platform/    PipeWire and D-Bus loaded at run time
+      input/       FrameSource: FFmpeg file, PipeWire screen capture + portal; scene cuts
+      vfx/         VFX runtime loader, VSR, frame generation
+      dlss/        finds and loads libnitid-dlss.so and NVIDIA's DLSS runtime; DLSS SR, DLSS-G
+      dlss5/       finds the helper, the DLL and Steam's Protons; talks to the helper
+      subtitles/   tracks and files through FFmpeg, libass rendering
+      pipeline/    upscale → DLSS 5 → frame gen chain, render-ahead worker, display clock, size maths
+      output/      swapchain and texture presenters, NVENC recorder, virtual camera, subtitle layer
+    dlss-module/   libnitid-dlss.so: all DLSS SDK (NGX) code, kept out of libnitid
+    dlss5-helper/  nitid-dlss5-helper.exe (MinGW) that runs NVIDIA's DLSS 5 DLL under Proton
     tests/         unit tests (ctest)
     cmake/         package config template, PTX embedding
   apps/
-    nitid/src/            GUI player: app, key bindings, ui/ (stats text now, ImGui later)
-    nitid-cli/src/        headless: commands/ (info, bench; export, virtual-camera later), util/
-  tests/v0.1/             feature tests of the minimum version (run.sh + NOTES.md per test)
+    core/                 shared player logic (Player, options, keys, camera setup, subtitles choice, stats text)
+    common/               settings command-line options shared by all apps
+    nitid/src/            GUI player: SDL3 window + Dear ImGui (ui/)
+    nitid-qt/             GUI player: Qt Quick (qml/) + C++ bridge
+    nitid-cli/src/        headless: commands/ (info, bench, export, camera, presets, ...)
+  tests/v0.1 .. v0.12/    feature tests per version (run.sh + NOTES.md + dated output per test)
   tests/release/          release tarball tests on a GPU machine
-  packaging/linux/        release tarball build (Docker / CI), nitid-setup-vfx, pinned versions
-  scripts/                bump-version, check-version, release-notes, media and SDK fetching
-  .github/workflows/      ci.yml, release.yml, build-linux.yml
+  packaging/linux/        release tarball build (Docker / CI), nitid-setup-vfx / -dlss / -dlss5, pinned versions
+  packaging/arch/         Arch build from source (CI); aur/: the AUR packages, their test and publish scripts
+  packaging/desktop/      app menu entries and icons
+  scripts/                bump-version, check-version, release-notes, media and SDK fetching, quality scores
+  .github/workflows/      ci.yml, release.yml, build-linux.yml, build-arch.yml, aur.yml
   CHANGELOG.md            per-version changes (top of each GitHub release)
   docs/                   architecture, building, releasing
-  tools/spikes/           Phase 0 feasibility programs
+  tools/spikes/           Phase 0 feasibility programs (and Q1, the Qt spike)
 ```
 
 **Rules**
 
-- `libnitid` has **no UI dependencies** (no SDL, no ImGui). It exposes settings, stats and a
+- `libnitid` has **no UI dependencies** (no SDL, no ImGui, no Qt). It exposes settings, stats and a
   per-frame overlay hook. Apps change settings and read stats; the engine never includes app code.
 - Apps include **only** `libnitid/include/nitid/` and link the `nitid::nitid` target.
 - `libnitid` is a shared library with hidden symbol visibility: only `NITID_EXPORT` symbols are
@@ -310,7 +350,7 @@ nitid/
 ```sh
 # Everything together (normal development)
 cmake -S . -B build -G Ninja && cmake --build build
-#   options: -DNITID_BUILD_GUI=OFF  -DNITID_BUILD_CLI=OFF
+#   options: -DNITID_BUILD_GUI=OFF  -DNITID_BUILD_QT=OFF  -DNITID_BUILD_CLI=OFF  -DNITID_BUILD_TESTS=OFF
 
 # Each component separately
 cmake -S libnitid -B build-lib -G Ninja -DCMAKE_INSTALL_PREFIX=$PREFIX
@@ -318,6 +358,9 @@ cmake --build build-lib && cmake --install build-lib
 
 cmake -S apps/nitid -B build-gui -G Ninja -DCMAKE_PREFIX_PATH=$PREFIX
 cmake --build build-gui
+
+cmake -S apps/nitid-qt -B build-qt -G Ninja -DCMAKE_PREFIX_PATH=$PREFIX
+cmake --build build-qt
 
 cmake -S apps/nitid-cli -B build-cli -G Ninja -DCMAKE_PREFIX_PATH=$PREFIX
 cmake --build build-cli
@@ -327,34 +370,37 @@ In the combined build the apps link the in-tree engine target directly; standalo
 the installed engine with `find_package(libnitid)`. Installed binaries locate `libnitid.so`
 via `RUNPATH $ORIGIN/../lib`.
 
-**Packaging:** today one package (`nitid`) installs all three. Later it can be split into
-`libnitid`, `nitid` (GUI) and `nitid-cli` without moving code. If a component needs its own
+**Packaging:** the tarball and `nitid-bin` install everything together; the AUR's `nitid` is built once and split
+into `libnitid`, `nitid`, `nitid-qt` and `nitid-cli` (0.12.1) without moving code. If a component needs its own
 repo, `git subtree split --prefix=libnitid` extracts it with history.
 
 ## 7. Risks
 
-| Risk | Impact | Fallback |
-|---|---|---|
-| DLSS-G doesn't work outside a game's swapchain on Vulkan | No DLSS Frame Gen | VFX frame generation (2–4x) |
-| VFX SDK on Linux is labelled Early Access (according to vsr-player) and could change | Builds break on updates | Pin a version and check it on startup |
-| HDR on NVIDIA + KDE Wayland is still new | No HDR output | SDR output with tone mapping |
-| DLSS on video shows artifacts | Worse picture | Use VFX VSR by default and keep DLSS marked experimental |
-| Frame generation adds lag | Bad for fast games | Low-latency mode, with frame generation off for competitive play |
-| NVIDIA SDK licenses | Limits on sharing the files | Don't bundle the SDKs; download them during install |
-| Engine API changes often while features are added | Apps break between versions | Keep all apps in this repo and ship them together until 1.0 |
+| Risk | Impact | Fallback | What happened |
+|---|---|---|---|
+| DLSS-G doesn't work outside a game's swapchain on Vulkan | No DLSS Frame Gen | VFX frame generation | ✅ Works in Nitid's own pipeline (spike S3, 0.5) |
+| VFX SDK on Linux is labelled Early Access (according to vsr-player) and could change | Builds break on updates | Pin a version and check it on startup | Pinned (`packaging/linux/versions.env`, `nitid-vfx-runtime`) |
+| HDR on NVIDIA + KDE Wayland is still new | No HDR output | SDR output with tone mapping | ⏳ HDR postponed; SDR only |
+| DLSS on video shows artifacts | Worse picture | Use VFX VSR by default and keep DLSS marked experimental | VSR is the default; DLSS stays below VSR on compressed video (0.5) |
+| Frame generation adds lag | Bad for fast games | Low-latency mode, with frame generation off for competitive play | ✅ Low-latency and smooth live modes (0.4) |
+| NVIDIA SDK licenses | Limits on sharing the files | Don't bundle the SDKs; download them during install | ✅ Never bundled: setup scripts and the AUR runtime packages download them from NVIDIA; the DLSS 5 DLL is the user's own |
+| Engine API changes often while features are added | Apps break between versions | Keep all apps in this repo and ship them together until 1.0 | Kept: one repo, one version for everything |
 
 ## 8. Decisions
 
 **Made**
 
 - Name: **Nitid** (see README).
-- Layout: one repo, three components (libnitid, nitid, nitid-cli), each buildable on its own,
-  shipped together for now.
+- Layout: one repo, the engine and three apps (libnitid, nitid, nitid-qt, nitid-cli), each buildable on its own.
+- License: MIT (2026-12-01).
+- Distribution: GitHub release tarball and the AUR (0.12.1). NVIDIA's runtimes are AUR dependencies of Nitid
+  (0.12.2), never bundled.
 
 **Open**
 
 1. ~~**License:**~~ decided: MIT (2026-12-01).
-2. **Main use:** capture card (console) or video files first? This decides the order of Phases 1–3.
+2. ~~**Main use:**~~ in practice video files came first (0.1–0.3), then screen capture (0.4); the capture card
+   waits for a card.
 3. **Capture card model**, if any, so we can test with its formats.
 
 ## References
