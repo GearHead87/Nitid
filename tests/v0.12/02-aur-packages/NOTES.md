@@ -97,6 +97,10 @@ Clean install: the runtimes are 578 MB (VFX) and 64 MB (DLSS).
   were unchanged, so they were skipped. The AUR's git and search API show `nitid-bin` and `libnitid` depending on
   `nitid-vfx-runtime` and `nitid-dlss-runtime`. Its cached web view showed 0.12.1 for a few minutes after the push.
 
+- **0.13.0 (2026-12-11), before release:** [output](output-2026-12-11-v0.13.0.md). All four recipes build with the
+  same namcap counts as 0.12.2; the clean install reports 0.13.0 for all three programs; both exports and both
+  players work from the packaged files on the GPU.
+
 ## Not tested
 
 - **The real `/usr/lib/nitid` search for `nitid-bin`.** On this machine the packages are only unpacked into a
