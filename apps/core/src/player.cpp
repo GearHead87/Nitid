@@ -238,7 +238,7 @@ void Player::start()
         if (playlist_.empty()) {
             error_ = "no video files in " + opts_.files[0];
             std::println(stderr, "nitid: {}", error_);
-        } else if (play_index(index) && opts_.start_s > 0) {
+        } else if (print_playlist(index), play_index(index) && opts_.start_s > 0) {
             engine_->seek(opts_.start_s);
         }
     }
@@ -267,7 +267,17 @@ bool Player::open_file(const std::string& path)
     const int index = int(it - list.begin());
     playlist_ = std::move(list);
     playlist_from_args_ = false;
+    print_playlist(index);
     return play_index(index);
+}
+
+void Player::print_playlist(int index) const
+{
+    if (playlist_.size() < 2) return;
+    std::println("Playlist: {} files", playlist_.size());
+    for (size_t i = 0; i < playlist_.size() && i < 40; ++i)
+        std::println("  {}{} {}", int(i) == index ? "*" : " ", i + 1, std::filesystem::path(playlist_[i]).filename().string());
+    if (playlist_.size() > 40) std::println("  ... and {} more", playlist_.size() - 40);
 }
 
 bool Player::open_files(const std::vector<std::string>& paths)
@@ -279,6 +289,7 @@ bool Player::open_files(const std::vector<std::string>& paths)
     if (list.empty()) list = paths;  // let open_path say what is wrong
     playlist_ = std::move(list);
     playlist_from_args_ = true;
+    print_playlist(0);
     notice(std::format("playlist: {} files", playlist_.size()));
     return play_index(0);
 }

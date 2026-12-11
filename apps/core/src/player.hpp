@@ -144,7 +144,7 @@ private:
     void resume_position(bool first);         // after a file opened: continue where it was left
     void save_position();                     // the open file's position, for resuming (or forgets it)
     void media_changed();
-    bool resume_enabled() const;
+    void print_playlist(int index) const;  // when a new playlist is made
 
     using clock_type = std::chrono::steady_clock;
     AppOptions opts_;
