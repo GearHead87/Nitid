@@ -27,6 +27,7 @@ shader logic, and runs on NVIDIA's Linux SDKs.
 | Nitid 0.12 (playback speed) | ✅ Done (2026-12-01): 0.25x to 4x for files in both players (speed button and menu, keys 8 / 9 / Backspace, `--speed`, title); display clock and frame planner at the speed, frame generation fills slow motion, sound pitch kept with SoundTouch (bundled), A/V sync scaled; recordings stay in video time. Tests: [tests/v0.12/README.md](tests/v0.12/README.md). |
 | Nitid 0.12.1 (AUR packages) | ✅ Done (2026-12-01): the Arch package postponed in 0.8. On the AUR: `nitid-bin` (the release, prebuilt), `nitid` (built from source, split into `libnitid` / `nitid` / `nitid-qt` / `nitid-cli`), `nitid-vfx-runtime` and `nitid-dlss-runtime` (NVIDIA's runtimes, downloaded from NVIDIA during install into `/usr/lib/nitid`); published by the release workflow after a build, namcap and clean-install test. Also the app icon, the MIT license, app menu entries (`nitid.desktop`, `nitid-qt.desktop`), and runtimes found in `/usr/lib/nitid`. Tests: [tests/v0.12/02](tests/v0.12/02-aur-packages/NOTES.md). |
 | Nitid 0.12.2 (finding the runtimes) | ✅ Done (2026-12-02): `nitid-bin` and `nitid` depend on `nitid-dlss-runtime` too; `nitid-cli info` shows each NVIDIA runtime's folder and why it was used; a missing runtime's message names the AUR package and the setup script and lists the folders searched (wrapped tooltips in both players); `NITID_VFX_DIR` means only that folder, like `NITID_DLSS_DIR`. Tests: [tests/v0.12/03](tests/v0.12/03-runtime-messages/NOTES.md). |
+| Nitid 0.13 (everyday player) | ✅ Done (2026-12-11): in both players: the playlist (the video's folder in episode order, or the files / folders given, or several files dropped; the next file plays by itself; F7 / F8, the Playlist panel), resume where you left off (`~/.local/state/nitid/resume`; finished or barely-started files start at 0; Home), choosing the sound track (A, the Audio menu, `--audio-track`; the language kept for the next file; recordings and `nitid-cli export --audio-track` copy it), chapters (`;` / `'`, seek bar marks, the list). Tests: [tests/v0.13/README.md](tests/v0.13/README.md). |
 | Later | Everything left out of the earlier phases is listed under [To do later](#to-do-later). |
 
 ## To do later
@@ -60,6 +61,21 @@ Things left out of the phases so far, so nothing is lost. None is being worked o
 | Frame generation HIGH misses some refreshes | Phase 2 (0.3) | 0–50 missed in 12 s at 165 Hz when a ~10 ms generation burst holds the GPU at the wrong moment; MEDIUM (the default) is clean. | investigation |
 | The players' missing-runtime tooltips seen on screen | 0.12.2 | The text is tested (it is `nitid-cli info`'s, tests/v0.12/03) and both players build, but nobody has hovered over a greyed-out choice yet to check the wrapping and size. Start a player with `NITID_VFX_DIR` / `NITID_DLSS_DIR` pointing at an empty folder and hover over Upscaler, Enhance and Frame gen. | minutes |
 | Virtual camera extras in the AUR packages | Arch package (0.12.1) | A `modules-load.d` / `modprobe.d` file so v4l2loopback loads at boot, and a polkit action + fixed helper in `/usr/lib/nitid/` so the prompt says "Nitid needs to load the virtual camera driver" instead of the raw `modprobe` line. Today the packages work like the tarball (pkexec, 0.10.2). | small |
+
+**Ideas suggested on 2026-12-11 (not asked for yet)**
+
+From the list of player features suggested before 0.13; the user chose the playlist, resume, sound tracks and
+chapters, which 0.13 has.
+
+| Item | Notes | Size |
+|---|---|---|
+| Screenshot of the enhanced picture | PNG of the picture shown (one key) | small |
+| Frame by frame | Step forward / back while paused (checking upscaling and frame generation) | small |
+| Zoom, crop, aspect override | Fill the screen, cut black bars, force 4:3 / 16:9 | small–medium |
+| Media keys through the desktop (MPRIS) | KDE's media widget, headphone buttons. 0.13 only maps the keyboard's media keys when the window has the focus | small |
+| Deinterlacing | Old DVDs and TV recordings | medium |
+| Anime upscaler, automatic settings per source, seek-bar thumbnails, batch export, `nitid-cli compare`, streaming URLs (yt-dlp), lower-power mode | Features that build on Nitid's strengths | small–medium each |
+| An mpv filter / plugin, interface translations, an update check for tarball users, `nitid-cli report`, a user guide | Reaching more users, project quality | various |
 
 **Waiting on hardware or a later decision**
 

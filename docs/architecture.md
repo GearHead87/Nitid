@@ -1,4 +1,4 @@
-# Nitid architecture (0.12)
+# Nitid architecture (0.13)
 
 How the code is organised, how a frame moves through it, and where each planned feature plugs in.
 For the overall plan see [PLAN.md](../PLAN.md); for build steps see [building.md](building.md).
@@ -10,7 +10,7 @@ For the overall plan see [PLAN.md](../PLAN.md); for build steps see [building.md
 | `libnitid/` | The engine: `libnitid.so` + CMake package `libnitid` (target `nitid::nitid`) | Vulkan, CUDA driver API, FFmpeg, VFX SDK headers (runtime loaded at run time) |
 | `libnitid/dlss-module/` | `libnitid-dlss.so`: all DLSS SDK (NGX) code, loaded by libnitid at run time through the C table `src/dlss/plugin_api.h` | DLSS SDK headers + `libnvsdk_ngx.a` (NVIDIA's license, kept out of libnitid) |
 | `libnitid/dlss5-helper/` | `nitid-dlss5-helper.exe` + `nvngx.dll`: a Windows program (MinGW) that runs NVIDIA's DLSS Neural Rendering DLL under Proton; talks to libnitid through a shared `/dev/shm` file (`protocol.h`) | Vulkan headers only; at run time Proton and a user-supplied `nvngx_dlssnr.dll` |
-| `apps/core/` | Shared player logic for the GUI apps (`nitid_app_core`, static): `Player` (sources, actions, presets, recording / camera, notices, title, terminal output, test hooks), the camera's device setup (`camera_setup`: loads v4l2loopback or adds a "Nitid Camera" device through polkit / pkexec; 0.10.2), subtitles (picking a track: preferred languages, default / forced; files found beside the video; subtitles.conf; 0.11), the GUI command line, keys.conf, stats text. No drawing | libnitid, SDL3 (key names), CLI11 |
+| `apps/core/` | Shared player logic for the GUI apps (`nitid_app_core`, static): `Player` (sources, actions, presets, recording / camera, notices, title, terminal output, test hooks), the camera's device setup (`camera_setup`: loads v4l2loopback or adds a "Nitid Camera" device through polkit / pkexec; 0.10.2), subtitles (picking a track: preferred languages, default / forced; files found beside the video; subtitles.conf; 0.11), the playlist (`playlist.*`: the video's folder in natural order, or the files given; the next file at the end; 0.13), resume positions (`resume.*`: `~/.local/state/nitid/resume`; 0.13), the sound track and chapter actions (0.13), the GUI command line, keys.conf, stats text. No drawing | libnitid, SDL3 (key names), CLI11 |
 | `apps/nitid/` | GUI player (`nitid`): SDL window + Dear ImGui interface on `apps/core` | apps/core, SDL3, Dear ImGui (downloaded at configure time) |
 | `apps/nitid-qt/` | GUI player (`nitid-qt`): Qt Quick (QML) interface on `apps/core`, Qt on the engine's Vulkan device, texture output. `bridge.*`: QML calls queued to Qt's render thread (the only thread using the engine), snapshots of the state back to the GUI thread | apps/core, Qt 6.7+ (Gui, Qml, Quick, QuickControls2), SDL3 (key codes) |
 | `apps/nitid-cli/` | Headless tool (`nitid-cli`) | libnitid, CLI11 |
@@ -36,6 +36,7 @@ Each is its own CMake project. The combined build links the in-tree engine; stan
 ```
 engine.cpp            Engine::Impl: owns everything below, drives one frame per call
 settings.cpp          to_string / parse helpers, settings as text (presets)
+tracks.cpp            sound track and chapter labels, chapter_at (0.13)
 presets.cpp           preset files ($XDG_CONFIG_HOME/nitid/presets)
 core/                 log (NITID_LOG=debug), errors, BoundedQueue, RunningAverage, cube_lut (.cube 3D LUT files),
                       runtime_search (the folders searched for NVIDIA's runtimes and why each is listed; 0.12.2)
@@ -195,6 +196,8 @@ FFmpeg/NVDEC ─► NV12 (CUDA) ─►     Pipeline::produce(next grid position)
 | Side-by-side comparison (2) | ✅ 0.3: pipeline keeps originals, presenter split blit | UI draws the line |
 | NVENC recording / export (5) | ✅ 0.8: `output/recorder.*`; `nitid-cli export`; player F9 | `bench -o` keeps its ffmpeg pipe (lossless test output) |
 | Virtual camera (5) | ✅ 0.8: `output/v4l2_camera.*`; `nitid-cli camera`; player `--camera` / F10 | needs v4l2loopback loaded (root, once per boot); since 0.10.2 the players load it on F10 after the desktop's password prompt (polkit) |
+| Sound tracks, chapters (0.13) | ✅ `FfmpegFileSource::audio_tracks / chapters` (chapter times minus the video's start), `Engine::select_audio_track` (a new `AudioPlayer` on that stream at the picture's position), `RecorderConfig::audio_stream` (recordings and exports copy the chosen track with its language tag) | `apps/core`: key A, `;` / `'`, `--audio-track`; the language chosen is kept for the next file |
+| Playlist, resume (0.13) | ✅ `apps/core/src/playlist.*`, `resume.*`, `Player::open_file / open_files / play_index / step_file`, the next file in `Player::after_render` | both players: `|<` `>|`, the Playlist panel (F6), chapter marks on the seek bar, the Audio menu |
 | Playback speed (0.12) | ✅ `Engine::set_speed`: `DisplayClock::tick(..., speed)`, the render-ahead step (frames per refresh) scaled, `AudioPlayer::set_speed` (SoundTouch tempo before the ring; one ring sample = speed / 48000 s of the file) | SoundTouch (bundled) |
 | Subtitles (0.11) | ✅ `subtitles/` (tracks from the video demuxer + external files through FFmpeg, libass / picture subtitles -> one premultiplied RGBA image), `output/subtitle_layer.*` (drawn over the window picture with Vulkan, after upscaling and frame generation), CUDA blend for recordings / camera / export | libass, FriBidi, HarfBuzz (bundled), fontconfig + FreeType (host) |
 | Arch package (5) | ✅ 0.12.1: `packaging/arch/aur/` (`nitid-bin`, `nitid` split into `libnitid` / `nitid` / `nitid-qt` / `nitid-cli`, `nitid-vfx-runtime`, `nitid-dlss-runtime`), published by `.github/workflows/aur.yml` | the runtime packages install into `/usr/lib/nitid`; since 0.12.2 Nitid depends on both |

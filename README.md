@@ -36,6 +36,8 @@ talks about. Its file is [packaging/desktop/icons/nitid.svg](packaging/desktop/i
 - **Subtitles:** the video's own tracks or SRT / ASS / WebVTT / PGS files, drawn sharp at your screen's resolution
   after upscaling. Font, size, colours, position and timing are yours to set.
 - **Playback speed:** 0.25x to 4x; the sound keeps its pitch, and slow motion stays smooth.
+- **A player for every day:** the other videos in the folder play next, in episode order; each video continues where
+  you left it; choose the sound track (language, commentary); jump between chapters.
 - **Keep the result:** export a file with the GPU's encoder (NVENC: HEVC, H.264, AV1), record while you watch, or use
   the picture as a webcam in OBS, Discord, Zoom ... (virtual camera).
 - **Presets:** save your favourite settings under a name and switch between them.
@@ -94,6 +96,10 @@ was found; if one is missing, it says where it looked and how to install it.
 | To ... | Do |
 |---|---|
 | Play a video | Open Nitid from the app menu and pick a file, drop a file on the window, or `nitid video.mp4` (`nitid-qt video.mp4`) |
+| Watch a series | Open the first episode: the other videos in its folder follow, in episode order. `F7` / `F8` previous / next file, `F6` (or the List button) shows the playlist. Or `nitid Season1/`, or drop several files |
+| Continue where you stopped | Just open the video again (`Home` goes back to the start); `--no-resume` turns it off |
+| Another sound track | `A`, or the Audio button (shown when a video has more than one); `nitid movie.mkv --audio-track ja` |
+| Chapters | `;` / `'` previous / next chapter; marks on the seek bar; the list in the playlist panel (`F6`) |
 | Enhance a game, stream or any window | `W` in the player, or `nitid --capture-screen`: your desktop asks which screen or window, every time |
 | Compare with the original | `X`, then drag the line |
 | Change the upscaler / frame generation | `V` / `G`, or the Settings panel (`P`) |
@@ -114,6 +120,9 @@ was found; if one is missing, it says where it looked and how to install it.
 | `Space` | Pause / play | `V` | Upscaler: VSR / DLSS / FSR 1 / NIS / off |
 | `Left` / `Right` | Seek 5 s | `B` | VSR quality |
 | `PageDown` / `PageUp` | Seek 60 s | `G` | Frame generation on / off |
+| `Home` | Back to the start | `A` | Next sound track |
+| `F7` / `F8` | Previous / next file | `;` / `'` | Previous / next chapter |
+| `F6` | Playlist and chapters | | |
 | `Up` / `Down`, `M` | Volume, mute | `D` | Frame generation: VFX / DLSS |
 | `F11` or `F` | Fullscreen | `2` `3` `4` `6`, `0` | Frame generation 2x ... 6x, or one per refresh |
 | `X` | Compare | `E` | DLSS 5 on / off |
@@ -135,6 +144,7 @@ Change any key in `~/.config/nitid/keys.conf`; `nitid --keys` prints the full li
 | `~/.config/nitid/subtitles.conf` | Your subtitle style |
 | `~/.config/nitid/presets/` | Your presets |
 | `~/Videos/Nitid` | Recordings (`F9`) |
+| `~/.local/state/nitid/resume` | Where each video was left (delete it to forget them all) |
 | `~/.local/share/nitid` | NVIDIA's runtimes installed by the setup scripts (the AUR packages use `/usr/lib/nitid`) |
 
 To remove the per-user runtimes: `nitid-setup-vfx --uninstall`, `nitid-setup-dlss --uninstall`,
