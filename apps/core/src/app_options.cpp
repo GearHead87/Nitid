@@ -22,7 +22,11 @@ int parse_app_options(int argc, char** argv, std::string_view app_name, AppOptio
         ->check(CLI::ExistingPath);
     cli.add_flag("!--no-folder", o.folder_playlist, "Play only the files given, not the other videos in the file's folder");
     cli.add_flag("!--no-next", o.auto_next, "Stop at the end of each file instead of playing the next one (F8: next file)");
-    cli.add_flag("--resume{1},--no-resume{0}", o.resume, "Continue each file where it was left, or not (default: yes; off in test runs)");
+    // Two plain flags: CLI11 sets a "--x{1},--no-x{0}" flag's variable even when neither is given.
+    bool resume_on = false, resume_off = false;
+    auto* resume_flag = cli.add_flag("--resume", resume_on, "Continue each file where it was left (default: yes, but off in test runs)");
+    cli.add_flag("--no-resume", resume_off, "Start every file from the beginning (and don't remember where files were left)")
+        ->excludes(resume_flag);
     cli.add_option("--audio-track", o.audio_track, "Sound track: a number (1 = the first in the list) or a language (en, ja ...); A switches");
     nitid_apps::SettingsOptions settings_opts;
     settings_opts.add(cli, nitid::Settings{});  // the player's defaults: VSR high, VFX frame gen medium per refresh
@@ -107,6 +111,7 @@ int parse_app_options(int argc, char** argv, std::string_view app_name, AppOptio
     }
 
     o.ui = ui == "on" ? 1 : ui == "off" ? 0 : -1;
+    o.resume = resume_on ? 1 : resume_off ? 0 : -1;
     o.sub_langs_given = sub_lang->count() > 0;
     o.sub_delay_given = sub_delay->count() > 0;
     {
