@@ -151,6 +151,8 @@ Recorder::Recorder(gpu::CudaContext& cuda, gpu::Kernels& kernels, const Recorder
             a.as = avformat_new_stream(a.out, nullptr);
             avcodec_parameters_copy(a.as->codecpar, src->codecpar);
             a.as->codecpar->codec_tag = 0;
+            for (const char* key : {"language", "title"})  // which track it is (0.13: it may not be the first)
+                if (const AVDictionaryEntry* e = av_dict_get(src->metadata, key, nullptr, 0)) av_dict_set(&a.as->metadata, key, e->value, 0);
             a.as->time_base = src->time_base;
             a.audio_start = av_rescale_q(int64_t(std::llround(cfg_.audio_from_s * AV_TIME_BASE)), AV_TIME_BASE_Q, src->time_base);
             if (src->start_time != AV_NOPTS_VALUE) a.audio_start += src->start_time;
