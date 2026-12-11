@@ -468,6 +468,7 @@ void Player::step_chapter(int dir)
     if (!has_source_ || source_.live) return;
     const auto ch = engine_->chapters();
     if (ch.empty()) {
+        std::println("Chapters: none in this file");
         notice("this file has no chapters");
         return;
     }
@@ -475,6 +476,7 @@ void Player::step_chapter(int dir)
     const int cur = nitid::chapter_at(ch, pos);
     if (dir > 0) {
         if (cur + 1 >= int(ch.size())) {
+            std::println("Chapters: this is the last one");
             notice(playlist_.size() > 1 ? "this is the last chapter (F8: next file)" : "this is the last chapter");
             return;
         }
@@ -485,6 +487,7 @@ void Player::step_chapter(int dir)
         seek_chapter(cur - 1);
     } else {
         engine_->seek(0);
+        std::println("Chapters: back to the start");
         notice("the start");
     }
 }
