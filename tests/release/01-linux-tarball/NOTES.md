@@ -258,6 +258,30 @@ win ("your user's copy"). The missing-runtime messages are tested in
   - Interleaved with 0.12.1, three rounds of the DLSS 5 row: 0.12.1 had 1, 111 and 3, and 0.12.2 had 1, 1 and 0.
   - The same occasional bursts as before on this desktop, so not a regression. 0.12.2 changes no playback code.
 
+## 0.13.0 (2026-12-11)
+
+[output-2026-12-11-v0.13.0.md](output-2026-12-11-v0.13.0.md) (tarball built by the run, 39 MB). New in 0.13: the
+playlist, resume, sound tracks and chapters, tested in [tests/v0.13](../../v0.13/README.md).
+- **Same as 0.12.2:**
+  - identical frames to the developer build in all six jobs, and the same export;
+  - the subtitle picture bit for bit the developer build's;
+  - nitid-qt's picture bit for bit the tarball nitid's.
+- **Camera setup:** unchanged since v0.12.2, so no password test was needed. The camera row was skipped (no device).
+- **The 0.13 tests on the tarball's programs** (`tests/v0.13/0x-*/run.sh <tarball>/bin`): 01 sound tracks 19 / 19,
+  02 chapters all, 04 resume 19 / 19 (the bundled FFmpeg reads the chapters and the AC-3 track too).
+  - 03 playlist: 10 / 10 in two runs. One earlier run failed in nitid-qt only: its window drew 118 frames in
+    ~9 s during the second file (a window the desktop stops sending frames to does that); three timed reruns of the
+    same case played 1 → 2 → 10 on time. That run also found the test's tone check too strict (the A/V sync resamples
+    by up to 1 %, so 700 Hz read as 700 / 710): `tests/v0.13/tones.py` now merges tones within 2 %.
+- **Missed refreshes:** 44 in the frame generation HIGH + compare row, 38 in the DLSS-G lite 4x 4K row, 80 in the
+  recording row, 110 / 112 in the DLSS 5 rows (as in 0.12.2), 3 in nitid-qt's second row; the rest 0.
+  - Interleaved with the published 0.12.2 tarball (sound to a null sink): DLSS-G lite 4x: 0.12.2 36 / 14 / 0,
+    0.13.0 36 / 0 / 0; recording: 0.12.2 0 / 79 / 79, 0.13.0 80 / 1 / 80; frame gen HIGH + compare, 8 rounds:
+    0.12.2 0 / 43 / 1 / 43 / 44 / 43 / 0 / 0, 0.13.0 43 / 43 / 43 / 44 / 0 / 43 / 41 / 0.
+  - Both versions show the same values (HIGH settles at either ~0 or ~43 missed refreshes: the known "frame
+    generation HIGH misses some refreshes" item in PLAN.md), so not a regression. 0.13 doesn't change the rendering
+    path.
+
 ## Findings
 
 - **The DLSS runtime comes from NVIDIA's GitHub SDK repository** (raw files at a pinned tag, SHA-256 checked by

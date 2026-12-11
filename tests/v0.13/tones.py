@@ -5,7 +5,8 @@
     tones.py FILE.raw --main   only the strongest tone of the whole recording
 
 Each 0.1 s window's main frequency (to the nearest 10 Hz); silence and runs shorter than 0.3 s (a switch's edge) are
-left out.
+left out; tones within 2 % of each other count as one (the A/V sync resamples by up to 1 %), named to the nearest
+20 Hz.
 """
 import sys
 
@@ -32,12 +33,16 @@ for f in freqs:
     else:
         runs.append([f, 1])
 runs = [r for r in runs if r[0] is not None and r[1] >= 3]
-merged = []
+# One tone even when the A/V sync resamples it by up to 1 % (700 Hz can read 700 / 710): runs within 2 % are merged and
+# named by their average, to the nearest 20 Hz (every test tone is a multiple of 20 Hz).
+merged = []  # [sum of f * windows, windows]
 for f, n in runs:
-    if merged and merged[-1][0] == f:
+    if merged and abs(merged[-1][0] / merged[-1][1] - f) <= max(10, 0.02 * f):
+        merged[-1][0] += f * n
         merged[-1][1] += n
     else:
-        merged.append([f, n])
+        merged.append([f * n, n])
+merged = [(int(round(sf / n / 20) * 20), n) for sf, n in merged]
 
 if "--main" in sys.argv:
     print(max(merged, key=lambda r: r[1])[0] if merged else "none")
