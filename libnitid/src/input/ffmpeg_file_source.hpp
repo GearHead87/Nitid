@@ -48,6 +48,11 @@ public:
     std::shared_ptr<subs::Decoder> start_subtitles(int stream_index);
     void stop_subtitles();
 
+    // Sound tracks and chapters (0.13). Chapter times are in the video's time (0 = its first frame).
+    std::vector<AudioTrack> audio_tracks() const;
+    int default_audio_track() const;  // FFmpeg's best audio stream, -1 if none
+    std::vector<Chapter> chapters() const;
+
 private:
     struct Ffmpeg;  // FFmpeg state, kept out of the header
     void start_thread();

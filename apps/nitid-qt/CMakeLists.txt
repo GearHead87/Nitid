@@ -6,12 +6,12 @@
 
 cmake_minimum_required(VERSION 3.25)
 
-project(nitid-qt VERSION 0.12.2 LANGUAGES CXX)
+project(nitid-qt VERSION 0.13.0 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 
 if(NOT TARGET nitid::nitid)
-  find_package(libnitid 0.12 CONFIG REQUIRED)
+  find_package(libnitid 0.13 CONFIG REQUIRED)
 endif()
 find_package(Qt6 6.7 REQUIRED COMPONENTS Gui Qml Quick QuickControls2)
 find_package(Qt6 6.7 QUIET COMPONENTS WaylandClient)  # (if present) makes its Wayland platform plugin known to the deploy step
@@ -42,6 +42,7 @@ qt_add_qml_module(nitid-qt
     qml/Main.qml qml/ControlBar.qml qml/SettingsPanel.qml qml/LayerEditor.qml qml/StatsPanel.qml qml/KeysPanel.qml
     qml/OpenScreen.qml qml/Notice.qml qml/CompareOverlay.qml
     qml/Theme.qml qml/Panel.qml qml/Section.qml qml/Note.qml qml/Btn.qml qml/Check.qml qml/Choice.qml qml/Percent.qml qml/Num.qml qml/ColourChoice.qml qml/SubtitlePanel.qml
+    qml/PlaylistPanel.qml
 )
 target_include_directories(nitid-qt PRIVATE src)
 target_compile_options(nitid-qt PRIVATE -Wall -Wextra)

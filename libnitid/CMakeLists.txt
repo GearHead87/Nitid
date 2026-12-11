@@ -7,7 +7,7 @@
 
 cmake_minimum_required(VERSION 3.25)
 
-project(libnitid VERSION 0.12.2 LANGUAGES CXX)
+project(libnitid VERSION 0.13.0 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 include(GenerateExportHeader)
@@ -127,6 +127,7 @@ add_library(libnitid
   src/version.cpp
   src/settings.cpp
   src/presets.cpp              # named settings in ~/.config/nitid/presets
+  src/tracks.cpp               # audio track and chapter labels (0.13)
   src/engine.cpp
   # core: logging, errors, small utilities
   src/core/log.cpp

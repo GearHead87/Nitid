@@ -64,6 +64,12 @@ enum class Action {
     SpeedDown,
     SpeedUp,
     SpeedReset,
+    CycleAudioTrack,
+    PrevChapter,
+    NextChapter,
+    PrevFile,
+    NextFile,
+    TogglePlaylistPanel,
 };
 
 struct ActionInfo {

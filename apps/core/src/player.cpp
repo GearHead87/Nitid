@@ -1,5 +1,6 @@
 #include "player.hpp"
 
+#include "playlist.hpp"
 #include "stats_text.hpp"
 
 #include <SDL3/SDL_keyboard.h>
@@ -24,11 +25,20 @@ double seconds_since(std::chrono::steady_clock::time_point t0)
 void print_help(const KeyMap& keys)
 {
     std::println("Keys (F1 shows them in the window; change them in {}):", KeyMap::default_path());
+    size_t w = 0;
+    for (const auto& a : actions()) w = std::max(w, keys.keys_text(a.action).size());
     for (const auto& a : actions())
-        if (auto k = keys.keys_text(a.action); !k.empty()) std::println("  {:<14} {}", k, a.help);
+        if (auto k = keys.keys_text(a.action); !k.empty()) std::println("  {:<{}} {}", k, w, a.help);
 }
 
 std::string size_text(std::uint64_t bytes) { return std::format("{:.1f} MB", double(bytes) / 1e6); }
+
+std::string clock_text(double s)
+{
+    const int t = int(std::max(0.0, s));
+    if (t >= 3600) return std::format("{}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60);
+    return std::format("{}:{:02}", t / 60, t % 60);
+}
 
 std::string lower(std::string s)
 {
@@ -109,6 +119,12 @@ Player::Player(AppOptions options, Hooks hooks) : opts_(std::move(options)), hoo
     }
     if (opts_.sub_langs_given) sub_langs_ = opts_.sub_langs;
     if (opts_.sub_delay_given) sub_style_.delay_s = opts_.sub_delay_ms / 1000;
+    // Test runs (scripted keys, captures, a time limit) start every file at 0 unless --resume says otherwise.
+    const bool test_run = !opts_.capture_at.empty() || opts_.quit_after_s > 0 || !opts_.test_seeks.empty() || !opts_.test_keys.empty() ||
+                          !opts_.test_pauses.empty() || opts_.exit_at_end;
+    resume_on_ = opts_.resume >= 0 ? opts_.resume == 1 : !test_run;
+    if (!opts_.audio_track.empty() && opts_.audio_track.find_first_not_of("0123456789") != std::string::npos)
+        audio_lang_ = opts_.audio_track;  // a language: for every file
 }
 
 Player::~Player() = default;
@@ -200,9 +216,32 @@ void Player::step_speed(int dir)
 
 void Player::start()
 {
-    if (opts_.capture_screen) open_live("");
-    else if (!opts_.pipewire.empty()) open_live(opts_.pipewire);
-    else if (!opts_.file.empty() && open_file(opts_.file) && opts_.start_s > 0) engine_->seek(opts_.start_s);
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    if (opts_.capture_screen) {
+        open_live("");
+    } else if (!opts_.pipewire.empty()) {
+        open_live(opts_.pipewire);
+    } else if (!opts_.files.empty()) {
+        int index = 0;
+        if (opts_.files.size() == 1 && !fs::is_directory(opts_.files[0], ec)) {
+            // One file: its folder's videos, from it on.
+            const std::string& file = opts_.files[0];
+            if (opts_.folder_playlist) playlist_ = folder_videos(fs::path(file).has_parent_path() ? fs::path(file).parent_path().string() : ".");
+            const auto it = std::find_if(playlist_.begin(), playlist_.end(), [&](const std::string& f) { return same_file(f, file); });
+            if (it == playlist_.end()) playlist_ = {file};
+            else index = int(it - playlist_.begin());
+        } else {
+            playlist_ = expand_paths(opts_.files);
+            playlist_from_args_ = true;
+        }
+        if (playlist_.empty()) {
+            error_ = "no video files in " + opts_.files[0];
+            std::println(stderr, "nitid: {}", error_);
+        } else if (play_index(index) && opts_.start_s > 0) {
+            engine_->seek(opts_.start_s);
+        }
+    }
     if (!opts_.record_file.empty()) toggle_record(opts_.record_file);
     if (opts_.camera_start) toggle_camera();
     print_help(keys_);
@@ -216,26 +255,238 @@ void Player::start()
 
 bool Player::open_file(const std::string& path)
 {
+    namespace fs = std::filesystem;
+    for (size_t i = 0; i < playlist_.size(); ++i)
+        if (same_file(playlist_[i], path)) return play_index(int(i));
+    // Another file: its folder becomes the playlist.
+    std::vector<std::string> list;
+    if (opts_.folder_playlist && is_video_file(path))
+        list = folder_videos(fs::path(path).has_parent_path() ? fs::path(path).parent_path().string() : ".");
+    auto it = std::find_if(list.begin(), list.end(), [&](const std::string& f) { return same_file(f, path); });
+    if (it == list.end()) list = {path}, it = list.begin();
+    const int index = int(it - list.begin());
+    playlist_ = std::move(list);
+    playlist_from_args_ = false;
+    return play_index(index);
+}
+
+bool Player::open_files(const std::vector<std::string>& paths)
+{
+    if (paths.size() == 1) return open_file(paths[0]);
+    std::vector<std::string> list;
+    for (auto& f : expand_paths(paths))
+        if (is_video_file(f)) list.push_back(std::move(f));
+    if (list.empty()) list = paths;  // let open_path say what is wrong
+    playlist_ = std::move(list);
+    playlist_from_args_ = true;
+    notice(std::format("playlist: {} files", playlist_.size()));
+    return play_index(0);
+}
+
+bool Player::play_index(int index)
+{
+    if (index < 0 || index >= int(playlist_.size())) return false;
+    playlist_index_ = index;
+    return open_path(playlist_[size_t(index)]);
+}
+
+void Player::step_file(int dir)
+{
+    if (playlist_.size() < 2) {
+        std::println("No other files in the playlist");
+        notice("no other files in the playlist (open one, or drop several on the window)");
+        return;
+    }
+    const int next = playlist_index_ + dir;
+    if (next < 0 || next >= int(playlist_.size())) {
+        const char* text = dir > 0 ? "this is the last file in the playlist" : "this is the first file in the playlist";
+        std::println("Playlist: {}", text);
+        notice(text);
+        return;
+    }
+    if (play_index(next))
+        notice(std::format("{} ({}/{})", std::filesystem::path(playlist_[size_t(next)]).filename().string(), next + 1, playlist_.size()));
+}
+
+bool Player::open_path(const std::string& path)
+{
+    save_position();  // where the file being left was
+    const bool first = first_open_;
     try {
         source_ = engine_->open_file(path, opts_.open);
     } catch (const nitid::Error& e) {
         error_ = e.what();
         has_source_ = false;
+        open_path_.clear();
         std::println(stderr, "nitid: {}", error_);
+        media_changed();
         title_changed();
         return false;
     }
     has_source_ = true;
     ended_ = false;
     error_.clear();
+    open_path_ = path;
+    saved_position_ = -1;
+    t_resume_saved_ = clock_type::now();
     std::println("Opened {} ({} {}x{} @ {:.3f} fps, {})", source_.name, source_.codec, source_.width, source_.height,
                  source_.fps, source_.decoder);
+    if (playlist_.size() > 1) std::println("Playlist: {} / {}", playlist_index_ + 1, playlist_.size());
+    choose_audio_track(first);
     std::println("Sound: {}", source_.audio);
-    open_subtitles(path, first_open_);
+    open_subtitles(path, first);
     first_open_ = false;
+    if (const auto ch = engine_->chapters(); !ch.empty()) std::println("Chapters: {}", ch.size());
+    resume_position(first);
     if (hooks_.file_opened) hooks_.file_opened(source_);
+    media_changed();
     title_changed();
     return true;
+}
+
+void Player::media_changed()
+{
+    ++media_version_;
+    if (hooks_.media_changed) hooks_.media_changed();
+}
+
+// --- Resume (0.13) ----------------------------------------------------------------------------------------------------
+
+void Player::resume_position(bool first)
+{
+    if (!resume_on_ || (first && opts_.start_s > 0)) return;
+    const auto pos = resume_.position(open_path_);
+    if (!pos) return;
+    engine_->seek(*pos);
+    saved_position_ = *pos;
+    std::println("Resuming at {} (Home: from the start)", clock_text(*pos));
+    notice(std::format("resuming at {} (Home: from the start)", clock_text(*pos)));
+}
+
+void Player::save_position()
+{
+    if (!resume_on_ || open_path_.empty() || !has_source_ || source_.live) return;
+    t_resume_saved_ = clock_type::now();
+    const double pos = engine_->position();
+    if (std::abs(pos - saved_position_) < 0.5) return;  // nothing new
+    saved_position_ = pos;
+    resume_.remember(open_path_, pos, source_.duration_s);
+}
+
+// --- Sound tracks (0.13) ----------------------------------------------------------------------------------------------
+
+void Player::choose_audio_track(bool first)
+{
+    const auto tracks = engine_->audio_tracks();
+    if (tracks.empty()) return;
+    auto by_language = [&](const std::string& lang) {
+        for (const auto& t : tracks)
+            if (t.is_default && nitid::language_matches(t.language, lang)) return t.id;
+        for (const auto& t : tracks)
+            if (nitid::language_matches(t.language, lang)) return t.id;
+        return -1;
+    };
+    const std::string want = first ? opts_.audio_track : std::string();
+    int id = -1;
+    if (!want.empty() && want.find_first_not_of("0123456789") == std::string::npos) {
+        const size_t n = std::stoul(want);
+        if (n >= 1 && n <= tracks.size()) id = tracks[n - 1].id;
+        else std::println(stderr, "--audio-track {}: there are {} sound tracks", want, tracks.size());
+    } else if (!audio_lang_.empty()) {
+        id = by_language(audio_lang_);
+        if (id < 0 && !want.empty()) std::println(stderr, "--audio-track {}: no sound track in that language", want);
+    }
+    if (id >= 0 && id != engine_->audio_track()) {
+        try {
+            engine_->select_audio_track(id);
+            source_ = engine_->source_info();
+        } catch (const nitid::Error& e) {
+            std::println(stderr, "{}", e.what());
+        }
+    }
+    if (tracks.size() > 1) {
+        std::println("Sound tracks: {}", tracks.size());
+        for (size_t i = 0; i < tracks.size(); ++i)
+            std::println("  {}{} {}", tracks[i].id == engine_->audio_track() ? "*" : " ", i + 1, nitid::audio_track_label(tracks[i]));
+    }
+}
+
+void Player::select_audio_track(int id)
+{
+    if (!has_source_ || source_.live) {
+        notice("sound tracks need a video file");
+        return;
+    }
+    try {
+        engine_->select_audio_track(id);
+    } catch (const nitid::Error& e) {
+        std::println(stderr, "{}", e.what());
+        notice(e.what());
+        return;
+    }
+    source_ = engine_->source_info();
+    const auto tracks = engine_->audio_tracks();
+    for (size_t i = 0; i < tracks.size(); ++i) {
+        if (tracks[i].id != id) continue;
+        if (!tracks[i].language.empty()) audio_lang_ = tracks[i].language;  // the next files in the playlist too
+        const std::string label = nitid::audio_track_label(tracks[i]);
+        std::println("Sound track: {}", label);
+        notice(std::format("sound: {} ({}/{})", label, i + 1, tracks.size()));
+    }
+    media_changed();
+    title_changed();
+}
+
+void Player::cycle_audio_track()
+{
+    const auto tracks = engine_->audio_tracks();
+    if (tracks.size() < 2) {
+        notice(tracks.empty() ? "this file has no sound" : "this file has one sound track: " + nitid::audio_track_label(tracks[0]));
+        return;
+    }
+    const int cur = engine_->audio_track();
+    size_t next = 0;
+    for (size_t i = 0; i < tracks.size(); ++i)
+        if (tracks[i].id == cur) next = (i + 1) % tracks.size();
+    select_audio_track(tracks[next].id);
+}
+
+// --- Chapters (0.13) --------------------------------------------------------------------------------------------------
+
+void Player::seek_chapter(int index)
+{
+    const auto ch = engine_->chapters();
+    if (!has_source_ || index < 0 || index >= int(ch.size())) return;
+    engine_->seek(ch[size_t(index)].start_s);
+    const std::string label = nitid::chapter_label(ch, index);
+    std::println("Chapter: {} at {}", label, clock_text(ch[size_t(index)].start_s));
+    notice(std::format("{} ({}/{})", label, index + 1, ch.size()));
+}
+
+void Player::step_chapter(int dir)
+{
+    if (!has_source_ || source_.live) return;
+    const auto ch = engine_->chapters();
+    if (ch.empty()) {
+        notice("this file has no chapters");
+        return;
+    }
+    const double pos = engine_->position();
+    const int cur = nitid::chapter_at(ch, pos);
+    if (dir > 0) {
+        if (cur + 1 >= int(ch.size())) {
+            notice(playlist_.size() > 1 ? "this is the last chapter (F8: next file)" : "this is the last chapter");
+            return;
+        }
+        seek_chapter(cur + 1);
+    } else if (cur >= 0 && pos - ch[size_t(cur)].start_s > 3) {
+        seek_chapter(cur);  // back to the start of this one
+    } else if (cur > 0) {
+        seek_chapter(cur - 1);
+    } else {
+        engine_->seek(0);
+        notice("the start");
+    }
 }
 
 bool Player::is_subtitle_file(const std::string& path) { return subtitle_ext(path); }
@@ -393,6 +644,8 @@ void Player::save_subtitle_style()
 
 void Player::open_live(const std::string& target)
 {
+    save_position();
+    open_path_.clear();
     try {
         nitid::ScreenCaptureOptions sc;
         sc.remember = opts_.remember_capture;
@@ -406,6 +659,7 @@ void Player::open_live(const std::string& target)
     ended_ = false;
     error_.clear();
     std::println("Live input: {}", source_.name);
+    media_changed();
     title_changed();
 }
 
@@ -616,9 +870,20 @@ bool Player::after_render(bool playing)
     if (has_source_) {
         if (!playing && !ended_) {
             std::println("End of video.");
+            save_position();  // watched to the end: forgotten
+            if (opts_.exit_at_end) return false;
+            // The next file in the playlist (one that opens). Test runs with a time limit or captures go on only
+            // through files given on the command line.
+            const bool test_exit = opts_.quit_after_s > 0 || captures_requested_;
+            if (opts_.auto_next && playlist_index_ >= 0 && (!test_exit || playlist_from_args_))
+                for (int i = playlist_index_ + 1; i < int(playlist_.size()); ++i) {
+                    std::println("Next in the playlist: {} / {}", i + 1, playlist_.size());
+                    if (play_index(i)) return true;
+                }
             if (exit_at_end_) return false;
         }
         ended_ = !playing;
+        if (resume_on_ && !source_.live && !ended_ && seconds_since(t_resume_saved_) >= 5) save_position();
     }
     if (first_frame_ && has_source_) {
         first_frame_ = false;
@@ -639,6 +904,7 @@ bool Player::after_render(bool playing)
 
 void Player::finish()
 {
+    if (!ended_) save_position();
     if (has_source_) std::println("{}", stats_report(source_, settings_, engine_->stats()));
     if (sub_style_dirty_) save_subtitle_style();
 }
@@ -660,7 +926,10 @@ bool Player::handle(Action a)
         case Action::ShowHelp:
         case Action::ToggleSubtitlePanel:
         case Action::ToggleFullscreen: return false;  // the app's
+        case Action::TogglePlaylistPanel: return false;  // the app's
         case Action::CaptureScreen: open_live(""); return true;
+        case Action::PrevFile: step_file(-1); return true;
+        case Action::NextFile: step_file(+1); return true;
         case Action::NextPreset: next_preset(); return true;
         case Action::ToggleRecord: toggle_record(); return true;
         case Action::ToggleCamera: toggle_camera(); return true;
@@ -740,6 +1009,9 @@ bool Player::handle(Action a)
             settings_.live_mode = settings_.live_mode == LiveMode::Smooth ? LiveMode::LowLatency : LiveMode::Smooth;
             break;
         case Action::CycleSubtitles: cycle_subtitles(); break;
+        case Action::CycleAudioTrack: cycle_audio_track(); break;
+        case Action::PrevChapter: step_chapter(-1); break;
+        case Action::NextChapter: step_chapter(+1); break;
         case Action::SpeedDown: step_speed(-1); break;
         case Action::SpeedUp: step_speed(+1); break;
         case Action::SpeedReset: set_speed(1); break;

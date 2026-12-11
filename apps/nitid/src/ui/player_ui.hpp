@@ -28,6 +28,10 @@ struct UiActions {
     bool subtitle_style_changed = false;  // apply subtitle_style()
     bool subtitle_languages_changed = false;  // apply subtitle_languages()
     bool settings_changed = false;   // apply PlayerUi's copy of the settings
+    int play_index = -1;             // >= 0: play this file of the playlist (0.13)
+    int step_file = 0;               // -1 / +1: previous / next file
+    int select_audio = -1;           // >= 0: play this sound track (AudioTrack::id)
+    int seek_chapter = -1;           // >= 0: go to this chapter
     bool quit = false;
 };
 
@@ -37,6 +41,7 @@ struct UiState {
     bool show_subtitles = false;
     bool show_stats = false;
     bool show_help = false;
+    bool show_playlist = false;  // 0.13: files and chapters
 };
 
 class PlayerUi {
@@ -57,6 +62,9 @@ public:
     // The virtual camera's status when it isn't sending (Player::camera_note) and whether a password prompt is open.
     void set_camera_status(std::string note, bool pending) { camera_note_ = std::move(note), camera_pending_ = pending; }
     void notice(std::string text, double now_s) { notice_ = std::move(text), notice_until_s_ = now_s + 2.5; }
+    // The playlist, the sound tracks and the chapters (0.13): set when Player::media_version() changes.
+    void set_media(std::vector<std::string> playlist, int index, std::vector<nitid::AudioTrack> audio, int audio_selected,
+                   std::vector<nitid::Chapter> chapters);
 
 private:
     void control_bar(nitid::Engine& e, const nitid::SourceInfo& src, bool ended, bool fullscreen, UiActions& a);
@@ -66,6 +74,7 @@ private:
     void subtitle_panel(UiActions& a);
     void compare_overlay(nitid::Engine& e, const nitid::Stats& st);
     void presets_section(nitid::Settings& s);
+    void playlist_panel(nitid::Engine& e, const nitid::SourceInfo* src, UiActions& a);
 
     UiState state_;
     double last_activity_s_ = 0;
@@ -81,6 +90,12 @@ private:
     std::vector<std::string> fonts_;  // read when the panel opens
     std::string camera_note_;
     bool camera_pending_ = false;
+    std::vector<std::string> playlist_, playlist_names_;
+    int playlist_index_ = -1;
+    bool playlist_scroll_ = false;  // scroll the panel's list to the file playing
+    std::vector<nitid::AudioTrack> audio_tracks_;
+    int audio_selected_ = -1;
+    std::vector<nitid::Chapter> chapters_;
     double notice_until_s_ = 0;
     // Presets section
     std::vector<std::string> presets_;

@@ -26,6 +26,11 @@ SDL_Keycode sdl_key(int k)
         case Qt::Key_Down: return SDLK_DOWN;
         case Qt::Key_PageUp: return SDLK_PAGEUP;
         case Qt::Key_PageDown: return SDLK_PAGEDOWN;
+        case Qt::Key_MediaPlay:
+        case Qt::Key_MediaPause:
+        case Qt::Key_MediaTogglePlayPause: return SDLK_MEDIA_PLAY_PAUSE;
+        case Qt::Key_MediaNext: return SDLK_MEDIA_NEXT_TRACK;
+        case Qt::Key_MediaPrevious: return SDLK_MEDIA_PREVIOUS_TRACK;
         default: return SDLK_UNKNOWN;
     }
 }

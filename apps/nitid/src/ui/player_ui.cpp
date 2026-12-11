@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <filesystem>
 #include <format>
 #include <unordered_map>
 
@@ -199,7 +200,65 @@ UiActions PlayerUi::draw(nitid::Engine& e, nitid::Settings& s, const nitid::Sour
     if (state_.show_subtitles && src && !src->live) subtitle_panel(a);
     if (state_.show_stats && src) stats_panel(*src, st, s);
     if (state_.show_help) help_panel();
+    if (state_.show_playlist) playlist_panel(e, src, a);
     return a;
+}
+
+void PlayerUi::set_media(std::vector<std::string> playlist, int index, std::vector<nitid::AudioTrack> audio, int audio_selected,
+                         std::vector<nitid::Chapter> chapters)
+{
+    if (playlist != playlist_) {
+        playlist_ = std::move(playlist);
+        playlist_names_.clear();
+        for (const auto& f : playlist_) playlist_names_.push_back(std::filesystem::path(f).filename().string());
+    }
+    if (index != playlist_index_) playlist_scroll_ = true;
+    playlist_index_ = index;
+    audio_tracks_ = std::move(audio);
+    audio_selected_ = audio_selected;
+    chapters_ = std::move(chapters);
+}
+
+void PlayerUi::playlist_panel(nitid::Engine& e, const nitid::SourceInfo* src, UiActions& a)
+{
+    const float fs = ImGui::GetFontSize();
+    ImGui::SetNextWindowPos(ImVec2(fs, fs * 3), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Playlist", &state_.show_playlist, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::End();
+        return;
+    }
+    const float row = ImGui::GetTextLineHeightWithSpacing();
+    const float pad = ImGui::GetStyle().WindowPadding.y * 2;
+    if (playlist_.empty()) {
+        dim_text("No playlist: open a file (its folder's videos follow it), or drop several on the window.");
+    } else {
+        ImGui::SeparatorText(std::format("Files ({} / {})", playlist_index_ + 1, playlist_.size()).c_str());
+        ImGui::BeginChild("##files", ImVec2(fs * 30, std::min<float>(float(playlist_.size()), 12) * row + pad), ImGuiChildFlags_Borders);
+        for (int i = 0; i < int(playlist_.size()); ++i) {
+            const bool cur = i == playlist_index_ && src && !src->live;
+            if (ImGui::Selectable(std::format("{:>3}  {}##f{}", i + 1, playlist_names_[size_t(i)], i).c_str(), cur)) a.play_index = i;
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", playlist_[size_t(i)].c_str());
+            if (cur && playlist_scroll_) ImGui::SetScrollHereY();
+        }
+        playlist_scroll_ = false;
+        ImGui::EndChild();
+        if (ImGui::Button("Previous (F7)")) a.step_file = -1;
+        ImGui::SameLine();
+        if (ImGui::Button("Next (F8)")) a.step_file = +1;
+        dim_text("At the end of a file the next one plays.");
+    }
+    if (src && !src->live && !chapters_.empty()) {
+        ImGui::SeparatorText(std::format("Chapters ({})", chapters_.size()).c_str());
+        const int cur = nitid::chapter_at(chapters_, e.position());
+        ImGui::BeginChild("##chapters", ImVec2(fs * 30, std::min<float>(float(chapters_.size()), 10) * row + pad), ImGuiChildFlags_Borders);
+        for (int i = 0; i < int(chapters_.size()); ++i)
+            if (ImGui::Selectable(std::format("{:>8}  {}##c{}", clock_text(chapters_[size_t(i)].start_s), nitid::chapter_label(chapters_, i), i).c_str(),
+                                  i == cur))
+                a.seek_chapter = i;
+        ImGui::EndChild();
+        dim_text("Keys: ; previous chapter, ' next chapter.");
+    }
+    ImGui::End();
 }
 
 void PlayerUi::control_bar(nitid::Engine& e, const nitid::SourceInfo& src, bool ended, bool fullscreen, UiActions& a)
@@ -252,6 +311,23 @@ void PlayerUi::control_bar(nitid::Engine& e, const nitid::SourceInfo& src, bool 
         }
     }
     ImGui::SameLine();
+    // Previous / next file (0.13), when there is a playlist.
+    if (playlist_.size() > 1) {
+        auto file_button = [&](const char* label, int dir) {
+            const int i = playlist_index_ + dir;
+            const bool ok = i >= 0 && i < int(playlist_.size());
+            if (!ok) ImGui::BeginDisabled();
+            if (ImGui::Button(label)) a.step_file = dir;
+            if (!ok) ImGui::EndDisabled();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%s", ok ? std::format("{} file ({}): {}", dir < 0 ? "Previous" : "Next", dir < 0 ? "F7" : "F8",
+                                                         playlist_names_[size_t(i)]).c_str()
+                                           : (dir < 0 ? "This is the first file" : "This is the last file"));
+            ImGui::SameLine();
+        };
+        file_button("|<", -1);
+        file_button(">|", +1);
+    }
     const double pos = e.position(), dur = src.duration_s;
     ImGui::TextUnformatted(std::format("{} / {}", clock_text(pos), clock_text(dur)).c_str());
     ImGui::SameLine();
@@ -273,8 +349,11 @@ void PlayerUi::control_bar(nitid::Engine& e, const nitid::SourceInfo& src, bool 
     const float vol_w = ImGui::GetFontSize() * 6;
     const float btn = ImGui::GetFrameHeight();
     auto text_btn_w = [&](const char* t) { return ImGui::CalcTextSize(t).x + style.FramePadding.x * 2; };
+    const bool audio_menu = audio_tracks_.size() > 1, list_button = playlist_.size() > 1 || !chapters_.empty();
     const float right = text_btn_w("Mute") + vol_w + text_btn_w("REC 00:00") + text_btn_w("Subtitles") + text_btn_w("Settings") +
-                        text_btn_w("Stats") + text_btn_w("?") + text_btn_w(fullscreen ? "Window" : "Fullscreen") + style.ItemSpacing.x * 8;
+                        text_btn_w("Stats") + text_btn_w("?") + text_btn_w(fullscreen ? "Window" : "Fullscreen") + style.ItemSpacing.x * 8 +
+                        (audio_menu ? text_btn_w("Audio") + style.ItemSpacing.x : 0) +
+                        (list_button ? text_btn_w("List") + style.ItemSpacing.x : 0);
     float bar_w = ImGui::GetContentRegionAvail().x - right;
     if (dur > 0 && bar_w > btn * 3) {
         float p = float(pos);
@@ -287,15 +366,41 @@ void PlayerUi::control_bar(nitid::Engine& e, const nitid::SourceInfo& src, bool 
             }
         }
         if (ImGui::IsItemDeactivatedAfterEdit()) e.seek(p);
+        // Chapter marks (0.13), where the slider's grab centre would be at each chapter's start.
+        const ImVec2 r0 = ImGui::GetItemRectMin(), r1 = ImGui::GetItemRectMax();
+        const float grab = style.GrabMinSize, x0 = r0.x + 2 + grab * 0.5f, span = (r1.x - r0.x) - 4 - grab;
+        for (const auto& c : chapters_) {
+            if (c.start_s <= 0.01 || c.start_s >= dur) continue;
+            const float x = x0 + span * float(c.start_s / dur);
+            ImGui::GetWindowDrawList()->AddLine(ImVec2(x, r0.y + 3), ImVec2(x, r1.y - 3), IM_COL32(255, 255, 255, 170), 2.0f);
+        }
         if (ImGui::IsItemHovered()) {
-            float mx = ImGui::GetIO().MousePos.x - ImGui::GetItemRectMin().x;
-            float t = std::clamp(mx / ImGui::GetItemRectSize().x, 0.0f, 1.0f) * float(dur);
-            ImGui::SetTooltip("%s", clock_text(t).c_str());
+            const float mx = ImGui::GetIO().MousePos.x;
+            const double t = std::clamp(double((mx - x0) / std::max(1.0f, span)), 0.0, 1.0) * dur;
+            std::string tip = clock_text(t);
+            if (const int c = nitid::chapter_at(chapters_, t); c >= 0) tip += "  " + nitid::chapter_label(chapters_, c);
+            ImGui::SetTooltip("%s", tip.c_str());
         }
     } else {
         ImGui::Dummy(ImVec2(std::max(1.0f, bar_w), btn));
     }
     ImGui::SameLine();
+    if (audio_menu) {  // the sound tracks (0.13)
+        if (ImGui::Button("Audio")) ImGui::OpenPopup("audio-menu");
+        if (ImGui::IsItemHovered()) {
+            std::string tip = "Sound track (A)";
+            for (const auto& t : audio_tracks_)
+                if (t.id == audio_selected_) tip += ": " + nitid::audio_track_label(t);
+            ImGui::SetTooltip("%s", tip.c_str());
+        }
+        if (ImGui::BeginPopup("audio-menu")) {
+            for (const auto& t : audio_tracks_)
+                if (ImGui::Selectable((nitid::audio_track_label(t) + "##a" + std::to_string(t.id)).c_str(), t.id == audio_selected_))
+                    a.select_audio = t.id;
+            ImGui::EndPopup();
+        }
+        ImGui::SameLine();
+    }
     bool muted = e.muted();
     if (!src.has_audio) ImGui::BeginDisabled();
     if (ImGui::Button(muted ? "Muted" : "Mute", ImVec2(text_btn_w("Muted"), 0))) e.set_muted(!muted);
@@ -308,6 +413,12 @@ void PlayerUi::control_bar(nitid::Engine& e, const nitid::SourceInfo& src, bool 
     ImGui::SameLine();
     record_button(e.stats(), a);
     ImGui::SameLine();
+    if (list_button) {
+        if (ImGui::Button("List")) state_.show_playlist = !state_.show_playlist;
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", std::format("The playlist{} (F6)", chapters_.empty() ? "" : " and the chapters").c_str());
+        ImGui::SameLine();
+    }
     if (ImGui::Button("Subtitles")) state_.show_subtitles = !state_.show_subtitles;
     if (ImGui::IsItemHovered()) {
         std::string tip = "Subtitle tracks, files, timing and look (T)";

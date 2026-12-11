@@ -11,6 +11,7 @@
 #include "app_options.hpp"
 #include "camera_setup.hpp"
 #include "key_bindings.hpp"
+#include "resume.hpp"
 
 #include <nitid/nitid.hpp>
 
@@ -34,6 +35,8 @@ public:
         std::function<void()> title_changed;
         // A file opened (the app may fit its window to the video).
         std::function<void(const nitid::SourceInfo&)> file_opened;
+        // The playlist, the sound tracks or the chapters changed (a file opened, files dropped): media_version() too.
+        std::function<void()> media_changed;
         // Test hook --capture-at: the app saves the window image to this path itself (returns true), e.g. when its
         // toolkit draws the controls; otherwise (unset or false) the engine saves the window picture.
         std::function<bool(const std::string&)> capture_window;
@@ -64,7 +67,11 @@ public:
 
     // Does an action: the player's own, or Hooks::app_action for the app's.
     void dispatch(Action a);
+    // Opens a file the user chose (dialog, drop): a file already in the playlist plays from there; any other one
+    // makes its folder the playlist (or just the file, with --no-folder).
     bool open_file(const std::string& path);
+    // Several files at once (dropped together): they become the playlist (folders add their videos), the first plays.
+    bool open_files(const std::vector<std::string>& paths);
     void open_live(const std::string& pipewire_target);  // empty: screen capture through the portal
     void toggle_record(const std::string& path = {});    // empty: a new file in the recordings folder
     // Virtual camera on / off. Without --camera DEVICE it uses Nitid's v4l2loopback device, and if that needs the
@@ -82,6 +89,25 @@ public:
     void select_subtitle(int id);                 // -1: off
     bool load_subtitle(const std::string& path);  // an external file; shows it. false: error() says why (notice too)
     void cycle_subtitles();
+
+    // Sound tracks (0.13). A track chosen by hand is remembered by language for the next files in the playlist.
+    std::vector<nitid::AudioTrack> audio_tracks() const { return engine_->audio_tracks(); }
+    int audio_track() const { return engine_->audio_track(); }
+    void select_audio_track(int id);
+    void cycle_audio_track();
+
+    // Chapters (0.13).
+    std::vector<nitid::Chapter> chapters() const { return engine_->chapters(); }
+    void seek_chapter(int index);
+    void step_chapter(int direction);  // -1: back to this chapter's start (or the one before, near it), +1: the next
+
+    // Playlist (0.13).
+    const std::vector<std::string>& playlist() const { return playlist_; }
+    int playlist_index() const { return playlist_index_; }  // -1: nothing from it open (live input)
+    bool play_index(int index);
+    void step_file(int direction);  // -1 previous, +1 next
+    // Changes when the playlist, the sound tracks or the chapters change (a cheap check for the apps' copies).
+    uint64_t media_version() const { return media_version_; }
 
     // Playback speed (0.12): the steps the keys and the speed menu use, and changing it (with a notice).
     static const std::vector<double>& speed_steps();
@@ -113,6 +139,12 @@ private:
     void open_subtitles(const std::string& video, bool first_file);  // after a file opened: external files, then the track
     void save_subtitle_style();
     bool handle(Action a);  // false: not the player's
+    bool open_path(const std::string& path);  // opens a file (playlist_index_ set by the caller)
+    void choose_audio_track(bool first);      // after a file opened: --audio-track, else the language chosen last
+    void resume_position(bool first);         // after a file opened: continue where it was left
+    void save_position();                     // the open file's position, for resuming (or forgets it)
+    void media_changed();
+    bool resume_enabled() const;
 
     using clock_type = std::chrono::steady_clock;
     AppOptions opts_;
@@ -132,6 +164,17 @@ private:
     std::vector<std::string> sub_langs_;
     bool sub_style_dirty_ = false;
     bool first_open_ = true;  // --sub / --sub-track apply to the file from the command line
+    // Playlist, sound track language, resume (0.13)
+    std::vector<std::string> playlist_;
+    int playlist_index_ = -1;
+    bool playlist_from_args_ = false;  // several files / a folder on the command line: they play one after another
+    std::string audio_lang_;           // the language of the sound track chosen last by hand
+    ResumeStore resume_;
+    bool resume_on_ = true;            // --resume / --no-resume, else off in test runs
+    std::string open_path_;            // the file open ("" for live input)
+    double saved_position_ = -1;       // the position last saved for resuming
+    clock_type::time_point t_resume_saved_{};
+    uint64_t media_version_ = 0;
     clock_type::time_point t_sub_saved_{};
     std::string camera_note_;  // the last setup / start problem (cleared when the camera starts)
     bool was_recording_ = false;  // to notice when the engine ends a recording (seek, size change)

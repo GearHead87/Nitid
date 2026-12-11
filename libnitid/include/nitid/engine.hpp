@@ -113,6 +113,7 @@ public:
     SourceInfo open_screen_capture(const ScreenCaptureOptions& options = {});
     void close_source();
     bool has_source() const noexcept;
+    SourceInfo source_info() const;  // the open source (it changes when another sound track is chosen)
 
     // --- Settings and stats --------------------------------------------------------------------
     void set_settings(const Settings& settings);
@@ -146,6 +147,16 @@ public:
     float volume() const noexcept;
     bool muted() const noexcept;
     double audio_delay() const noexcept;
+
+    // --- Sound tracks and chapters (0.13) ------------------------------------------------------------
+    // The open file's sound tracks, in the file's order (live input has none).
+    std::vector<AudioTrack> audio_tracks() const;
+    // Plays this track from now on (window output: at once, at the picture's position; recordings started later and
+    // exports copy it). Throws nitid::Error if the file has no such track or it can't be played.
+    void select_audio_track(int id);
+    int audio_track() const noexcept;  // the track played (OpenOptions::audio_track, else the file's default); -1: none
+    // The open file's chapters, in order (none for most files and for live input).
+    std::vector<Chapter> chapters() const;
 
     // --- Subtitles (0.11) -------------------------------------------------------------------------
     // The open file's tracks, then the files loaded with load_subtitle_file(). Live input has none.

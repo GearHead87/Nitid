@@ -21,6 +21,7 @@ struct RecorderConfig {
     bool constant_rate = true;       // timestamps from the frame count (export), else from add()'s time (window)
     std::string audio_file;          // copy this file's sound ("" = none) ...
     double audio_from_s = 0;         // ... from this point of the file on
+    int audio_stream = -1;           // ... this sound track (AudioTrack::id; -1: the file's default)
     const char* preset = "p5";       // NVENC preset: p5 for export, faster for recording while playing
 };
 

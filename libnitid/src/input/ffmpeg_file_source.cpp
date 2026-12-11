@@ -180,6 +180,57 @@ std::vector<SubtitleTrack> FfmpegFileSource::subtitle_tracks(std::vector<subs::F
     return subs::list_tracks(ff_->fmt, fonts);
 }
 
+std::vector<AudioTrack> FfmpegFileSource::audio_tracks() const
+{
+    auto meta = [](AVDictionary* d, const char* key) {
+        const AVDictionaryEntry* e = av_dict_get(d, key, nullptr, 0);
+        return std::string(e && e->value ? e->value : "");
+    };
+    std::vector<AudioTrack> tracks;
+    for (unsigned i = 0; i < ff_->fmt->nb_streams; ++i) {
+        const AVStream* st = ff_->fmt->streams[i];
+        const AVCodecParameters* cp = st->codecpar;
+        if (cp->codec_type != AVMEDIA_TYPE_AUDIO) continue;
+        AudioTrack t;
+        t.id = int(i);
+        t.language = meta(st->metadata, "language");
+        if (t.language == "und") t.language.clear();
+        t.title = meta(st->metadata, "title");
+        if (t.title.empty()) t.title = meta(st->metadata, "handler_name");  // MP4: often "SoundHandler": dropped below
+        if (t.title == "SoundHandler" || t.title == "Sound Media Handler") t.title.clear();
+        t.codec = avcodec_get_name(cp->codec_id);
+        t.channels = cp->ch_layout.nb_channels;
+        t.sample_rate = cp->sample_rate;
+        t.is_default = st->disposition & AV_DISPOSITION_DEFAULT;
+        tracks.push_back(std::move(t));
+    }
+    return tracks;
+}
+
+int FfmpegFileSource::default_audio_track() const
+{
+    const int i = av_find_best_stream(ff_->fmt, AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
+    return i >= 0 ? i : -1;
+}
+
+std::vector<Chapter> FfmpegFileSource::chapters() const
+{
+    const AVFormatContext* fmt = ff_->fmt;
+    const AVStream* vs = fmt->streams[ff_->stream];
+    const double video_start = vs->start_time != AV_NOPTS_VALUE ? double(vs->start_time) * av_q2d(vs->time_base) : 0;
+    std::vector<Chapter> out;
+    for (unsigned i = 0; i < fmt->nb_chapters; ++i) {
+        const AVChapter* c = fmt->chapters[i];
+        Chapter ch;
+        ch.start_s = std::max(0.0, double(c->start) * av_q2d(c->time_base) - video_start);
+        ch.end_s = std::max(ch.start_s, double(c->end) * av_q2d(c->time_base) - video_start);
+        if (const AVDictionaryEntry* e = av_dict_get(c->metadata, "title", nullptr, 0); e && e->value) ch.title = e->value;
+        out.push_back(std::move(ch));
+    }
+    std::stable_sort(out.begin(), out.end(), [](const Chapter& a, const Chapter& b) { return a.start_s < b.start_s; });
+    return out;
+}
+
 std::shared_ptr<subs::Decoder> FfmpegFileSource::start_subtitles(int index)
 {
     stop_subtitles();

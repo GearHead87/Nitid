@@ -108,6 +108,7 @@ void App::app_action(Action a)
         case Action::ToggleSettingsPanel: ui_.state().show_settings = !ui_.state().show_settings; break;
         case Action::ToggleSubtitlePanel: ui_.state().show_subtitles = !ui_.state().show_subtitles; break;
         case Action::ShowHelp: ui_.state().show_help = !ui_.state().show_help; break;
+        case Action::TogglePlaylistPanel: ui_.state().show_playlist = !ui_.state().show_playlist; break;
         case Action::ToggleFullscreen:
             fullscreen_ = !fullscreen_;
             SDL_SetWindowFullscreen(window_, fullscreen_);
@@ -166,6 +167,7 @@ int App::run()
         if (p == "subtitles") ui_.state().show_subtitles = true;
         if (p == "stats") ui_.state().show_stats = true;
         if (p == "help") ui_.state().show_help = true;
+        if (p == "playlist") ui_.state().show_playlist = true;
     }
 
     if (o.fullscreen) app_action(Action::ToggleFullscreen);
@@ -173,8 +175,10 @@ int App::run()
     SDL_SyncWindow(window_);
     sync_display();
 
+    uint64_t media_seen = ~uint64_t(0);
     while (running_) {
         const double now = player_->now();
+        std::vector<std::string> dropped;  // files dropped together arrive as one event each
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             overlay_->process_event(ev);
@@ -199,11 +203,7 @@ int App::run()
                         app_action(Action::ToggleFullscreen);
                     break;
                 case SDL_EVENT_DROP_FILE:
-                    // A subtitle file goes with the video playing; anything else opens as a video.
-                    if (ev.drop.data && nitid_app::Player::is_subtitle_file(ev.drop.data) && player_->has_source())
-                        player_->load_subtitle(ev.drop.data);
-                    else if (ev.drop.data)
-                        player_->open_file(ev.drop.data);
+                    if (ev.drop.data) dropped.emplace_back(ev.drop.data);
                     break;
                 case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
                 case SDL_EVENT_WINDOW_DISPLAY_CHANGED: sync_display(); break;
@@ -211,6 +211,15 @@ int App::run()
             }
         }
         if (!running_) break;
+        if (!dropped.empty()) {
+            // A subtitle file goes with the video playing; several videos become the playlist (0.13).
+            if (dropped.size() == 1 && Player::is_subtitle_file(dropped[0]) && player_->has_source()) player_->load_subtitle(dropped[0]);
+            else player_->open_files(dropped);
+        }
+        if (player_->media_version() != media_seen) {
+            media_seen = player_->media_version();
+            ui_.set_media(player_->playlist(), player_->playlist_index(), player_->audio_tracks(), player_->audio_track(), player_->chapters());
+        }
 
         // On-screen controls for this frame.
         overlay_->begin_frame();
@@ -226,6 +235,10 @@ int App::run()
         if (ua.toggle_record) player_->toggle_record();
         if (ua.toggle_camera) player_->toggle_camera();
         if (ua.set_speed > 0) player_->set_speed(ua.set_speed);
+        if (ua.play_index >= 0) player_->play_index(ua.play_index);
+        if (ua.step_file) player_->step_file(ua.step_file);
+        if (ua.select_audio >= 0) player_->select_audio_track(ua.select_audio);
+        if (ua.seek_chapter >= 0) player_->seek_chapter(ua.seek_chapter);
         if (ua.select_subtitle >= -1) player_->select_subtitle(ua.select_subtitle);
         if (ua.open_subtitle) show_open_dialog(FileKind::Subtitle);
         if (ua.subtitle_style_changed) player_->set_subtitle_style(ui_.subtitle_style());

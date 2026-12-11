@@ -3,7 +3,7 @@
 //
 //   nitid-cli export in.mp4 -o out.mkv [--upscale ultra] [--frame-gen high --multiplier 2] [--preset NAME]
 //                    [--size 3840x2160] [--start 30 --duration 60] [--codec hevc|h264|av1] [--quality 23 | --bitrate 20000]
-//                    [--sub FILE | --sub-track N|LANG] [--sub-style KEY=VALUE ...] [--sub-delay MS]
+//                    [--sub FILE | --sub-track N|LANG] [--sub-style KEY=VALUE ...] [--sub-delay MS] [--audio-track N|LANG]
 #include "commands/commands.hpp"
 #include "settings_options.hpp"
 
@@ -39,6 +39,7 @@ struct ExportOptions {
     std::vector<std::string> sub_style;
     double sub_delay_ms = 0;
     bool sub_delay_given = false;
+    std::string audio_track;  // 0.13: the sound track copied (a number from 1, or a language)
 };
 
 std::string clock_text(double s)
@@ -75,6 +76,24 @@ int run(const ExportOptions& o)
         return 2;
     }
     engine->set_headless_output(bw, bh);
+    if (!o.audio_track.empty() && !o.no_audio) {
+        const auto tracks = engine->audio_tracks();
+        int id = -1;
+        if (o.audio_track.find_first_not_of("0123456789") == std::string::npos) {
+            const size_t n = std::stoul(o.audio_track);
+            if (n >= 1 && n <= tracks.size()) id = tracks[n - 1].id;
+        } else {
+            for (const auto& t : tracks)
+                if (id < 0 && nitid::language_matches(t.language, o.audio_track)) id = t.id;
+        }
+        if (id < 0) {
+            std::println(stderr, "nitid-cli export: no sound track {} (the file has {})", o.audio_track, tracks.size());
+            return 2;
+        }
+        engine->select_audio_track(id);
+        for (const auto& t : tracks)
+            if (t.id == id) std::println("Sound track {}", nitid::audio_track_label(t));
+    }
     if (!o.sub_file.empty() || !o.sub_track.empty()) {
         nitid::SubtitleStyle ss;
         std::vector<std::string> langs;
@@ -189,6 +208,7 @@ Runner add_export_command(CLI::App& app)
         ->capture_default_str();
     cmd->add_option("--bitrate", o->bitrate, "Average bitrate in kb/s instead of constant quality")->check(CLI::Range(100, 500000));
     cmd->add_flag("--no-audio", o->no_audio, "Leave the sound out");
+    cmd->add_option("--audio-track", o->audio_track, "The sound track to copy: a number (1 = the first) or a language (default: the file's)");
     cmd->add_flag("!--sw-decode", o->hw_decode, "Decode in software instead of NVDEC");
     cmd->add_flag("--quiet,-q", o->quiet, "No progress line");
     cmd->add_option("--sub", o->sub_file, "Burn in this subtitle file (.srt .ass .ssa .vtt .sub .sup .idx)");

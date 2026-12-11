@@ -7,7 +7,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 if(NOT TARGET nitid::nitid)
-  find_package(libnitid 0.12 CONFIG REQUIRED)
+  find_package(libnitid 0.13 CONFIG REQUIRED)
 endif()
 find_package(SDL3 REQUIRED CONFIG)    # key names and key codes (keys.conf)
 find_package(CLI11 REQUIRED CONFIG)
@@ -18,6 +18,8 @@ add_library(nitid_app_core STATIC
   src/camera_setup.cpp    # the virtual camera's device (v4l2loopback; polkit when it needs root)
   src/key_bindings.cpp    # actions and keys.conf
   src/stats_text.cpp      # title / terminal stats
+  src/playlist.cpp        # the playlist: files from the command line or the video's folder (0.13)
+  src/resume.cpp          # where each file was left (0.13)
 )
 target_include_directories(nitid_app_core PUBLIC src ${CMAKE_CURRENT_LIST_DIR}/../common)  # common: options shared with nitid-cli
 target_compile_features(nitid_app_core PUBLIC cxx_std_23)

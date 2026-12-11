@@ -32,8 +32,10 @@ struct AudioStats {
 
 class AudioPlayer {
 public:
-    // nullptr if the file has no audio stream or PipeWire is not available; *note says which.
-    static std::unique_ptr<AudioPlayer> open(const std::string& path, std::string* note);
+    // nullptr if the file has no audio stream or PipeWire is not available; *note says which. stream: the file's
+    // audio stream to play (AudioTrack::id), -1: the file's default (FFmpeg's best).
+    static std::unique_ptr<AudioPlayer> open(const std::string& path, int stream, std::string* note);
+    int stream() const;  // the stream playing
     ~AudioPlayer();
     AudioPlayer(const AudioPlayer&) = delete;
     AudioPlayer& operator=(const AudioPlayer&) = delete;

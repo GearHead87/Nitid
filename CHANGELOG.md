@@ -8,6 +8,42 @@ release workflow puts that section at the top of the GitHub release, followed by
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-11
+
+Everyday player features, in both players (`nitid` and `nitid-qt`).
+
+### Added
+
+- **Playlist / next file.**
+  - Open one video and the other videos in its folder follow it, in episode order ("Episode 2" before "Episode 10").
+    Give several files or a folder on the command line, or drop several files on the window, and those become the
+    playlist.
+  - At the end of a file the next one plays.
+  - **F7 / F8** (and the keyboard's previous / next media keys) go to the previous / next file. The control bar has
+    `|<` `>|` buttons, and a **Playlist panel** (F6, or the "List" button) shows every file: click one to play it.
+  - `--no-folder` plays only the files given. `--no-next` stops at the end of each file.
+- **Resume where you left off.**
+  - Reopening a video continues where you stopped, with a notice ("resuming at 12:34"). **Home** goes back to the
+    start.
+  - A video watched to the end (the last 15 s or 5 %), or left in its first 10 s, starts from the beginning next time.
+  - The positions are kept in `~/.local/state/nitid/resume`. `--no-resume` turns it off; `--start` wins over it.
+- **Choosing the sound track** (languages, commentary, stereo / surround versions).
+  - **A** switches to the next track, and the **Audio** button lists them (shown when a file has more than one).
+    The sound changes at once, in sync with the picture.
+  - The language chosen is kept for the next files in the playlist.
+  - `--audio-track 2` or `--audio-track ja` picks one from the start. `nitid-cli export --audio-track` copies the
+    chosen track, and recordings (F9) copy the track playing.
+- **Chapters.**
+  - Marks on the seek bar, and the chapter's name in the seek bar's tooltip.
+  - **;** goes back to the start of the chapter (or to the one before, near its start), **'** to the next one.
+  - The Playlist panel lists the chapters: click one to go there.
+- The media keys' play / pause key pauses and plays.
+
+### Changed
+
+- `nitid` and `nitid-qt` take several files or folders on the command line (before: one file).
+- `nitid-qt`'s control bar buttons are as wide as their text, so the seek bar keeps its room.
+
 ## [0.12.2] - 2026-12-02
 
 ### Changed
@@ -493,7 +529,8 @@ display, on Linux. Test results: [tests/v0.1](https://github.com/GearHead87/Niti
 - No audio, no seeking, no on-screen menu and no HDR output yet.
 - Needs an NVIDIA RTX GPU; frame generation needs RTX 40 or 50.
 
-[Unreleased]: https://github.com/GearHead87/Nitid/compare/v0.12.2...HEAD
+[Unreleased]: https://github.com/GearHead87/Nitid/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/GearHead87/Nitid/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/GearHead87/Nitid/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/GearHead87/Nitid/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/GearHead87/Nitid/compare/v0.11.0...v0.12.0

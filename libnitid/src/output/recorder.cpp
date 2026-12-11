@@ -138,10 +138,15 @@ Recorder::Recorder(gpu::CudaContext& cuda, gpu::Kernels& kernels, const Recorder
     a.vs->time_base = a.enc->time_base;
     if (cfg_.constant_rate) a.vs->avg_frame_rate = a.vs->r_frame_rate = fps_q;
 
-    // Sound: the file's best audio stream, copied (no re-encoding) from audio_from_s on.
+    // Sound: the chosen audio stream (else the file's best), copied (no re-encoding) from audio_from_s on.
+    auto pick_audio = [&]() {
+        const int want = cfg_.audio_stream;
+        if (want >= 0 && want < int(a.in->nb_streams) && a.in->streams[want]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) return want;
+        return av_find_best_stream(a.in, AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
+    };
     if (cfg_.options.audio && !cfg_.audio_file.empty()) {
         if (avformat_open_input(&a.in, cfg_.audio_file.c_str(), nullptr, nullptr) == 0 && avformat_find_stream_info(a.in, nullptr) >= 0 &&
-            (a.in_audio = av_find_best_stream(a.in, AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0)) >= 0) {
+            (a.in_audio = pick_audio()) >= 0) {
             AVStream* src = a.in->streams[a.in_audio];
             a.as = avformat_new_stream(a.out, nullptr);
             avcodec_parameters_copy(a.as->codecpar, src->codecpar);

@@ -12,7 +12,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <format>
+#include <optional>
 #include <print>
 
 namespace nitid_qt {
@@ -65,6 +67,7 @@ bool is_app_action(Action a)
         case Action::ToggleSettingsPanel:
         case Action::ToggleSubtitlePanel:
         case Action::ShowHelp:
+        case Action::TogglePlaylistPanel:
         case Action::ToggleFullscreen: return true;
         default: return false;
     }
@@ -98,6 +101,7 @@ Bridge::Bridge(nitid_app::AppOptions options, QObject* parent) : QObject(parent)
         if (p == "subtitles") show_subtitles_ = true;
         if (p == "stats") show_stats_ = true;
         if (p == "help") show_help_ = true;
+        if (p == "playlist") show_playlist_ = true;
     }
     snapshot_ = std::make_unique<Snapshot>();
     timer_.setInterval(33);
@@ -230,9 +234,16 @@ void Bridge::take_snapshot()
     s->sub_langs = player_->subtitle_languages();
     s->seq = applied_seq_;
     s->stats = e.stats();
+    std::optional<Media> media;
+    if (player_->media_version() != media_written_) {
+        media_written_ = player_->media_version();
+        media = Media{media_written_, player_->playlist(), player_->playlist_index(), player_->audio_tracks(), player_->audio_track(),
+                      player_->chapters()};
+    }
     std::lock_guard lock(mutex_);
     snapshot_ = std::move(s);
     ++snapshot_version_;
+    if (media) media_ = std::move(*media);
 }
 
 // --- GUI side --------------------------------------------------------------------------------------------------------
@@ -240,6 +251,7 @@ void Bridge::take_snapshot()
 void Bridge::update_properties()
 {
     std::unique_ptr<Snapshot> s;
+    std::optional<Media> media;
     bool current = false;  // the render thread has run every command queued so far
     {
         std::lock_guard lock(mutex_);
@@ -247,6 +259,27 @@ void Bridge::update_properties()
         shown_version_ = snapshot_version_;
         s = std::make_unique<Snapshot>(*snapshot_);
         current = s->seq == posted_seq_;
+        if (media_.version != media_shown_) media = media_;
+    }
+    if (media) {
+        media_shown_ = media->version;
+        QVariantList files, audio, chapters;
+        for (const auto& f : media->playlist)
+            files.append(QVariantMap{{"name", q(std::filesystem::path(f).filename().string())}, {"path", q(f)}});
+        QString audio_label;
+        for (const auto& t : media->audio) {
+            const QString label = q(nitid::audio_track_label(t));
+            audio.append(QVariantMap{{"id", t.id}, {"label", label}});
+            if (t.id == media->audio_selected) audio_label = label;
+        }
+        for (int i = 0; i < int(media->chapters.size()); ++i)
+            chapters.append(QVariantMap{{"start", media->chapters[size_t(i)].start_s},
+                                        {"time", clockText(media->chapters[size_t(i)].start_s)},
+                                        {"label", q(nitid::chapter_label(media->chapters, i))}});
+        chapters_ = media->chapters;
+        media_props_ = {{"playlist", files},       {"index", media->index},       {"audioTracks", audio},
+                        {"audioTrack", media->audio_selected}, {"audioLabel", audio_label}, {"chapters", chapters}};
+        emit mediaChanged();
     }
     // Changes made elsewhere (keys, presets, the engine) come in from the snapshot; while commands are still queued
     // it is older than the GUI's copy.
@@ -372,6 +405,7 @@ void Bridge::update_properties()
               {"soundText", q(sound)},
               {"recordText", q(record)},
               {"cameraText", q(camera)},
+              {"chapter", nitid::chapter_at(chapters_, s->position)},
               {"statsLines", stat_lines}};
 
     emit stateChanged();
@@ -497,6 +531,7 @@ void Bridge::app_action(Action a)
         case Action::ToggleSettingsPanel: show_settings_ = !show_settings_; break;
         case Action::ToggleSubtitlePanel: show_subtitles_ = !show_subtitles_; break;
         case Action::ShowHelp: show_help_ = !show_help_; break;
+        case Action::TogglePlaylistPanel: show_playlist_ = !show_playlist_; break;
         case Action::ToggleFullscreen:
             fullscreen_ = !fullscreen_;
             if (view_) fullscreen_ ? view_->showFullScreen() : view_->showNormal();
@@ -604,6 +639,38 @@ void Bridge::openFile(const QUrl& file)
         if (Player::is_subtitle_file(path) && p.has_source()) p.load_subtitle(path);
         else p.open_file(path);
     });
+}
+
+void Bridge::openFiles(const QList<QUrl>& files)
+{
+    std::vector<std::string> paths;
+    for (const QUrl& u : files) {
+        const std::string path = (u.isLocalFile() ? u.toLocalFile() : u.toString()).toStdString();
+        if (!path.empty()) paths.push_back(path);
+    }
+    if (paths.empty()) return;
+    if (paths.size() == 1) return openFile(files.front());
+    post([paths](Player& p) { p.open_files(paths); });
+}
+
+void Bridge::playIndex(int index)
+{
+    post([index](Player& p) { p.play_index(index); });
+}
+
+void Bridge::stepFile(int direction)
+{
+    post([direction](Player& p) { p.step_file(direction); });
+}
+
+void Bridge::selectAudioTrack(int id)
+{
+    post([id](Player& p) { p.select_audio_track(id); });
+}
+
+void Bridge::seekChapter(int index)
+{
+    post([index](Player& p) { p.seek_chapter(index); });
 }
 
 void Bridge::selectSubtitle(int id)
@@ -893,6 +960,10 @@ void Bridge::set_show_subtitles(bool v)
 void Bridge::set_show_stats(bool v)
 {
     if (v != show_stats_) show_stats_ = v, emit uiChanged();
+}
+void Bridge::set_show_playlist(bool v)
+{
+    if (v != show_playlist_) show_playlist_ = v, emit uiChanged();
 }
 void Bridge::set_show_help(bool v)
 {

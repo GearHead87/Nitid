@@ -339,7 +339,7 @@ struct AudioPlayer::Impl {
 AudioPlayer::AudioPlayer() : impl_(std::make_unique<Impl>()) {}
 AudioPlayer::~AudioPlayer() = default;
 
-std::unique_ptr<AudioPlayer> AudioPlayer::open(const std::string& path, std::string* note)
+std::unique_ptr<AudioPlayer> AudioPlayer::open(const std::string& path, int stream, std::string* note)
 {
     std::string err;
     const auto* pw = platform::pipewire(&err);
@@ -355,10 +355,23 @@ std::unique_ptr<AudioPlayer> AudioPlayer::open(const std::string& path, std::str
         return nullptr;
     }
     const AVCodec* codec = nullptr;
-    m.stream = av_find_best_stream(m.fmt, AVMEDIA_TYPE_AUDIO, -1, -1, &codec, 0);
-    if (m.stream < 0 || !codec) {
-        *note = "no audio in this file";
-        return nullptr;
+    if (stream >= 0) {
+        if (stream >= int(m.fmt->nb_streams) || m.fmt->streams[stream]->codecpar->codec_type != AVMEDIA_TYPE_AUDIO) {
+            *note = std::format("the file has no sound track {}", stream);
+            return nullptr;
+        }
+        m.stream = stream;
+        codec = avcodec_find_decoder(m.fmt->streams[stream]->codecpar->codec_id);
+        if (!codec) {
+            *note = std::string("this FFmpeg can't decode ") + avcodec_get_name(m.fmt->streams[stream]->codecpar->codec_id);
+            return nullptr;
+        }
+    } else {
+        m.stream = av_find_best_stream(m.fmt, AVMEDIA_TYPE_AUDIO, -1, -1, &codec, 0);
+        if (m.stream < 0 || !codec) {
+            *note = "no audio in this file";
+            return nullptr;
+        }
     }
     AVStream* s = m.fmt->streams[m.stream];
     // Media time 0 = the video's first frame time base: use the container start like the video source does.
@@ -421,6 +434,8 @@ std::unique_ptr<AudioPlayer> AudioPlayer::open(const std::string& path, std::str
     log::info("Audio: {}", m.description);
     return p;
 }
+
+int AudioPlayer::stream() const { return impl_->stream; }
 
 void AudioPlayer::seek(double seconds)
 {

@@ -2,6 +2,7 @@
 #include <nitid/error.hpp>
 
 #include "audio/audio_player.hpp"
+#include "core/check.hpp"
 #include "core/log.hpp"
 #include "core/running_average.hpp"
 #include "dlss/runtime.hpp"
@@ -26,6 +27,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <optional>
 
 namespace nitid {
@@ -49,6 +51,9 @@ struct Engine::Impl {
     std::unique_ptr<audio::AudioPlayer> audio;
     OpenOptions open_options;
     SourceInfo info;
+    std::vector<AudioTrack> audio_tracks;  // the open file's (0.13)
+    int audio_stream = -1;                 // the one played and recorded
+    std::vector<Chapter> chapters;
     float volume = 1;
     bool muted = false;
     double audio_delay = 0;
@@ -183,6 +188,7 @@ struct Engine::Impl {
             c.constant_rate = false;
             c.audio_file = capture ? std::string() : source_path;
             c.audio_from_s = t;
+            c.audio_stream = audio_stream;
             c.preset = "p4";  // faster than export's p5: it runs on the render thread
             try {
                 recorder = std::make_unique<output::Recorder>(*cuda, *kernels, c);
@@ -426,6 +432,14 @@ SourceInfo Engine::open_file(const std::string& path, const OpenOptions& options
     auto file = std::make_unique<input::FfmpegFileSource>(path, options, int(m.cuda->device), &gd);
     file->set_scene_cut_detection(m.settings.scene_cut_detection);
     m.sub_tracks = file->subtitle_tracks(&m.sub_fonts);
+    m.audio_tracks = file->audio_tracks();
+    m.chapters = file->chapters();
+    m.audio_stream = file->default_audio_track();
+    if (options.audio_track >= 0) {
+        if (std::none_of(m.audio_tracks.begin(), m.audio_tracks.end(), [&](const AudioTrack& t) { return t.id == options.audio_track; }))
+            failf("{} has no sound track {}", std::filesystem::path(path).filename().string(), options.audio_track);
+        m.audio_stream = options.audio_track;
+    }
     if (m.subs) m.subs->add_fonts(m.sub_fonts);
     m.source = std::move(file);
     m.pipe = std::make_unique<pipeline::Pipeline>(*m.cuda, m.vfx, m.caps.super_res, m.caps.frame_gen, m.gpu_extras());
@@ -439,7 +453,8 @@ SourceInfo Engine::open_file(const std::string& path, const OpenOptions& options
         m.info.audio = "off";
     } else {
         std::string note;
-        m.audio = audio::AudioPlayer::open(path, &note);
+        m.audio = m.audio_stream >= 0 ? audio::AudioPlayer::open(path, m.audio_stream, &note) : nullptr;
+        if (m.audio_stream < 0) note = "no audio in this file";
         if (m.audio) {
             m.audio->set_volume(m.volume);
             m.audio->set_muted(m.muted);
@@ -498,6 +513,9 @@ void Engine::close_source()
     if (m.recorder || m.record_pending) stop_recording();
     m.clear_subtitles();
     m.source_path.clear();
+    m.audio_tracks.clear();
+    m.chapters.clear();
+    m.audio_stream = -1;
     m.capture = nullptr;
     m.ahead.reset();
     m.audio.reset();
@@ -653,6 +671,42 @@ void Engine::seek(double seconds)
 }
 
 double Engine::position() const noexcept { return impl_->position_s; }
+
+SourceInfo Engine::source_info() const { return impl_->source ? impl_->info : SourceInfo{}; }
+
+// --- Sound tracks and chapters (0.13) ---------------------------------------------------------------------------------
+
+std::vector<AudioTrack> Engine::audio_tracks() const { return impl_->audio_tracks; }
+int Engine::audio_track() const noexcept { return impl_->audio_stream; }
+std::vector<Chapter> Engine::chapters() const { return impl_->chapters; }
+
+void Engine::select_audio_track(int id)
+{
+    Impl& m = *impl_;
+    if (!m.file_source()) throw Error("sound tracks need a video file (not live input)");
+    if (std::none_of(m.audio_tracks.begin(), m.audio_tracks.end(), [&](const AudioTrack& t) { return t.id == id; }))
+        failf("the file has no sound track {}", id);
+    if (id == m.audio_stream) return;
+    // Window output with sound on: a new player for that track, at the picture's position. (Headless output only
+    // remembers it: an export copies that track.)
+    if (m.presenter && m.open_options.audio) {
+        std::string note;
+        auto a = audio::AudioPlayer::open(m.source_path, id, &note);
+        if (!a) failf("can't play that sound track: {}", note);
+        a->set_volume(m.volume);
+        a->set_muted(m.muted);
+        a->set_delay(m.audio_delay);
+        a->set_paused(m.paused);
+        a->set_speed(m.speed, m.position_s);
+        a->seek(m.position_s);
+        m.audio = std::move(a);
+        m.info.audio = m.audio->stats().description;
+        m.info.has_audio = true;
+    }
+    m.audio_stream = id;
+    m.open_options.audio_track = id;
+    log::info("Sound track {}", id);
+}
 
 std::vector<SubtitleTrack> Engine::subtitle_tracks() const { return impl_->sub_tracks; }
 
@@ -1001,6 +1055,7 @@ void Engine::start_recording(const RecordOptions& options)
     c.fps = headless_fps();
     c.constant_rate = true;
     c.audio_file = m.source_path;
+    c.audio_stream = m.audio_stream;
     const int mult = m.effective_multiplier(false);
     c.audio_from_s = double(m.headless_n) / mult / m.source->info().fps;
     m.recorder = std::make_unique<output::Recorder>(*m.cuda, *m.kernels, c);

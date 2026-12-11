@@ -13,7 +13,14 @@
 namespace nitid_app {
 
 struct AppOptions {
-    std::string file;            // empty: start with the "open a file" screen
+    // Files or folders to play (0.13: a playlist). Empty: start with the "open a file" screen. One file: its folder's
+    // videos become the playlist (unless folder_playlist is off), starting at it.
+    std::vector<std::string> files;
+    bool folder_playlist = true; // one file: play the other videos in its folder after it (--no-folder turns it off)
+    bool auto_next = true;       // at the end of a file, play the next one in the playlist (--no-next)
+    int resume = -1;             // continue files where they were left: -1 auto (off in test runs), 0 off, 1 on
+    // Sound track (0.13): a number in the list from 1, or a language; empty = the file's default track
+    std::string audio_track;
     std::string pipewire;        // live input from a PipeWire node (id, name or serial) instead of a file
     bool capture_screen = false; // live input: screen capture through the desktop portal
     bool remember_capture = false; // let the desktop remember the screen/window choice (default: ask every time)

@@ -40,6 +40,8 @@ class Bridge : public QObject {
     Q_PROPERTY(QVariantMap controls READ controls NOTIFY controlsChanged)  // compareSplit, volume, muted, audioDelayMs, speed
     Q_PROPERTY(QVariantList speedSteps READ speed_steps CONSTANT)       // [{value, text}] for the speed menu
     Q_PROPERTY(QVariantMap subtitles READ subtitles NOTIFY subtitlesChanged)  // tracks, selected, style, languages
+    // 0.13: playlist [{name, path}], index, audioTracks [{id, label}], audioTrack, audioLabel, chapters [{start, time, label}]
+    Q_PROPERTY(QVariantMap media READ media NOTIFY mediaChanged)
     Q_PROPERTY(QVariantMap caps READ caps CONSTANT)                     // what this machine can do
     Q_PROPERTY(QVariantList keyList READ key_list CONSTANT)             // [{keys, help}] for the keys panel
     Q_PROPERTY(QString keysPath READ keys_path CONSTANT)
@@ -50,6 +52,7 @@ class Bridge : public QObject {
     Q_PROPERTY(bool showSubtitles READ show_subtitles WRITE set_show_subtitles NOTIFY uiChanged)
     Q_PROPERTY(bool showStats READ show_stats WRITE set_show_stats NOTIFY uiChanged)
     Q_PROPERTY(bool showHelp READ show_help WRITE set_show_help NOTIFY uiChanged)
+    Q_PROPERTY(bool showPlaylist READ show_playlist WRITE set_show_playlist NOTIFY uiChanged)
     Q_PROPERTY(bool fullscreen READ fullscreen NOTIFY uiChanged)
 
 public:
@@ -77,6 +80,12 @@ public:
     Q_INVOKABLE void setCompareSplit(double split);  // 0..1
     Q_INVOKABLE void setSpeed(double speed);         // 0.25..4
     Q_INVOKABLE void openFile(const QUrl& file);
+    Q_INVOKABLE void openFiles(const QList<QUrl>& files);  // dropped together: several videos become the playlist
+    // Playlist, sound tracks, chapters (0.13)
+    Q_INVOKABLE void playIndex(int index);
+    Q_INVOKABLE void stepFile(int direction);  // -1 previous, +1 next
+    Q_INVOKABLE void selectAudioTrack(int id);
+    Q_INVOKABLE void seekChapter(int index);
     Q_INVOKABLE void setLut(const QUrl& file);       // empty: no LUT
     Q_INVOKABLE void setSetting(const QString& key, const QVariant& value);
     Q_INVOKABLE void setLayer(int index, const QString& key, const QVariant& value);
@@ -107,6 +116,7 @@ public:
     QVariantMap controls() const { return controls_; }
     QVariantList speed_steps() const;
     QVariantMap subtitles() const { return subtitles_; }
+    QVariantMap media() const { return media_props_; }
     QVariantMap caps() const { return caps_; }
     QVariantList key_list() const;
     QString keys_path() const;
@@ -118,6 +128,8 @@ public:
     bool show_subtitles() const { return show_subtitles_; }
     void set_show_subtitles(bool v);
     bool show_help() const { return show_help_; }
+    bool show_playlist() const { return show_playlist_; }
+    void set_show_playlist(bool v);
     bool fullscreen() const { return fullscreen_; }
     void set_show_settings(bool v);
     void set_show_stats(bool v);
@@ -128,6 +140,7 @@ signals:
     void settingsChanged();  // only when a setting or layer changed
     void controlsChanged();
     void subtitlesChanged();
+    void mediaChanged();
     void openSubtitleRequested();
     void presetsChanged();
     void uiChanged();
@@ -164,6 +177,15 @@ private:
     void fit_window(const nitid::SourceInfo& src); // GUI thread, first file only
 
     struct Snapshot;
+    // The playlist, sound tracks and chapters: copied by the render thread when Player::media_version() changes.
+    struct Media {
+        uint64_t version = 0;
+        std::vector<std::string> playlist;
+        int index = -1;
+        std::vector<nitid::AudioTrack> audio;
+        int audio_selected = -1;
+        std::vector<nitid::Chapter> chapters;
+    };
     nitid_app::AppOptions opts_;
     std::unique_ptr<nitid_app::Player> player_;
     nitid_app::KeyMap keys_;  // GUI thread's copy (the player's, after keys.conf)
@@ -173,6 +195,10 @@ private:
     std::vector<Command> commands_;
     std::unique_ptr<Snapshot> snapshot_;
     uint64_t snapshot_version_ = 0, shown_version_ = 0;
+    Media media_;                                         // guarded by mutex_
+    uint64_t media_written_ = ~uint64_t(0);               // render thread: the version in media_
+    uint64_t media_shown_ = ~uint64_t(0);                 // GUI thread: the version in media_props_
+    std::vector<nitid::Chapter> chapters_;                // GUI thread: for the chapter shown in state
     uint64_t posted_seq_ = 0;   // the last command queued (GUI thread writes, under mutex_)
     uint64_t applied_seq_ = 0;  // the last command run (render thread)
     Edited gui_;                // the GUI thread's copy of what the user edits
@@ -185,10 +211,10 @@ private:
     std::atomic<bool> quitting_{false};
     std::atomic<bool> ui_visible_atomic_{true};  // read by the capture hook on the render thread
 
-    QVariantMap state_, settings_, controls_, subtitles_, caps_;
+    QVariantMap state_, settings_, controls_, subtitles_, caps_, media_props_;
     QVariantList layers_;
     QStringList presets_;
-    bool show_subtitles_ = false;
+    bool show_subtitles_ = false, show_playlist_ = false;
     bool ui_visible_ = true, show_settings_ = false, show_stats_ = false, show_help_ = false, fullscreen_ = false;
     bool shaped_ = false;
 };

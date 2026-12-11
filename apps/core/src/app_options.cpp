@@ -16,7 +16,14 @@ int parse_app_options(int argc, char** argv, std::string_view app_name, AppOptio
 {
     CLI::App cli{"Nitid: AI upscaling and frame generation for video (NVIDIA RTX, Linux)", std::string(app_name)};
     cli.set_version_flag("--version", std::string(nitid::version()));
-    cli.add_option("file", o.file, "Video file to play (or open one from the window, or --capture-screen)")->check(CLI::ExistingFile);
+    cli.add_option("files", o.files,
+                   "Video files or folders to play, in order (one file: the other videos in its folder follow it). Or open one from the "
+                   "window, or --capture-screen")
+        ->check(CLI::ExistingPath);
+    cli.add_flag("!--no-folder", o.folder_playlist, "Play only the files given, not the other videos in the file's folder");
+    cli.add_flag("!--no-next", o.auto_next, "Stop at the end of each file instead of playing the next one (F8: next file)");
+    cli.add_flag("--resume{1},--no-resume{0}", o.resume, "Continue each file where it was left, or not (default: yes; off in test runs)");
+    cli.add_option("--audio-track", o.audio_track, "Sound track: a number (1 = the first in the list) or a language (en, ja ...); A switches");
     nitid_apps::SettingsOptions settings_opts;
     settings_opts.add(cli, nitid::Settings{});  // the player's defaults: VSR high, VFX frame gen medium per refresh
     cli.add_option("--proton", o.proton, "DLSS 5: Proton from Steam to use (e.g. GE-Proton11-12, \"Proton 11.0\") or its folder");
@@ -68,8 +75,8 @@ int parse_app_options(int argc, char** argv, std::string_view app_name, AppOptio
     std::string ui = "auto";
     cli.add_option("--ui", ui, "On-screen controls: on, off, auto (off when --capture-at is used)")
         ->check(CLI::IsMember({"on", "off", "auto"}));
-    cli.add_option("--test-panel", o.test_panels, "Tests: open panels at start (settings, subtitles, stats, help)")
-        ->check(CLI::IsMember({"settings", "subtitles", "stats", "help"}));
+    cli.add_option("--test-panel", o.test_panels, "Tests: open panels at start (settings, subtitles, stats, help, playlist)")
+        ->check(CLI::IsMember({"settings", "subtitles", "stats", "help", "playlist"}));
     cli.add_flag("!--sw-decode", o.open.hw_decode, "Decode in software instead of NVDEC");
     cli.add_option("--source-step", o.open.source_step,
                    "Use only every Nth frame of the file (tests: frame gen rebuilds the dropped ones)")

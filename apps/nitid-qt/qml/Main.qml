@@ -11,7 +11,7 @@ Item {
     readonly property var st: nitid.state
     readonly property var cfg: nitid.settings
     property bool idle: false
-    readonly property bool overControls: bar.hovered || settings.hovered || subtitles.hovered || stats.hovered || keys.hovered
+    readonly property bool overControls: bar.hovered || settings.hovered || subtitles.hovered || stats.hovered || keys.hovered || playlist.hovered
     readonly property bool controlsShown: nitid.uiVisible && (!st.hasSource || !idle || st.paused || st.ended || st.error !== "" || overControls)
 
     palette {
@@ -45,7 +45,7 @@ Item {
     }
     DropArea {
         anchors.fill: parent
-        onDropped: (drop) => { if (drop.hasUrls) nitid.openFile(drop.urls[0]) }
+        onDropped: (drop) => { if (drop.hasUrls) nitid.openFiles(drop.urls) }
     }
 
     CompareOverlay { anchors.fill: parent; visible: root.st.hasSource && root.cfg.compare }
@@ -73,6 +73,12 @@ Item {
         id: subtitles
         visible: nitid.uiVisible && nitid.showSubtitles && root.st.hasSource && !root.st.live
         anchors { right: settings.visible ? settings.left : parent.right; top: parent.top; margins: Theme.pad }
+        maxHeight: parent.height - 2 * Theme.pad - (bar.visible ? bar.height : 0)
+    }
+    PlaylistPanel {
+        id: playlist
+        visible: nitid.uiVisible && nitid.showPlaylist
+        anchors { left: stats.visible ? stats.right : parent.left; top: parent.top; margins: Theme.pad }
         maxHeight: parent.height - 2 * Theme.pad - (bar.visible ? bar.height : 0)
     }
     StatsPanel {
