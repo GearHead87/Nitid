@@ -100,6 +100,9 @@ Clean install: the runtimes are 578 MB (VFX) and 64 MB (DLSS).
 - **0.13.0 (2026-12-11), before release:** [output](output-2026-12-11-v0.13.0.md). All four recipes build with the
   same namcap counts as 0.12.2; the clean install reports 0.13.0 for all three programs; both exports and both
   players work from the packaged files on the GPU.
+- **0.13.0 published (2026-12-11):** release run 48828388763, every job passed (AUR: build, test, publish). The AUR's
+  git shows `nitid-bin` and `nitid` at 0.13.0-1; its search API still showed 0.12.2-1 right after (it lags, as
+  before).
 
 ## Not tested
 
