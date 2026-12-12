@@ -7,6 +7,8 @@
 #include <QRegularExpression>
 #include <QQuickView>
 #include <QScreen>
+#include <QVulkanFunctions>
+#include <QVulkanInstance>
 
 #include <vulkan/vulkan.h>
 
@@ -94,6 +96,7 @@ Bridge::Bridge(nitid_app::AppOptions options, QObject* parent) : QObject(parent)
         return true;
     };
     player_ = std::make_unique<Player>(opts_, std::move(hooks));
+    player_->enable_mpris("Nitid Qt", "nitid-qt");
     ui_visible_ = opts_.ui == 1 || (opts_.ui == -1 && opts_.capture_at.empty());
     ui_visible_atomic_ = ui_visible_;
     for (const auto& p : opts_.test_panels) {
@@ -110,7 +113,7 @@ Bridge::Bridge(nitid_app::AppOptions options, QObject* parent) : QObject(parent)
     refreshPresets();
 }
 
-Bridge::~Bridge() = default;
+Bridge::~Bridge() { stop_hidden_renderer(); }
 
 nitid::Engine& Bridge::create_engine(const std::vector<std::string>& instance_extensions, uint32_t width, uint32_t height,
                                      double refresh_hz)
@@ -177,6 +180,92 @@ void Bridge::on_gui(std::function<void()> f) { QMetaObject::invokeMethod(this, s
 
 void Bridge::render(void* vk_command_buffer)
 {
+    // The time Qt last drew, at the start and the end of its frame: a slow frame (loading AI models) isn't "hidden".
+    last_qt_render_ = std::chrono::steady_clock::now().time_since_epoch().count();
+    std::lock_guard lock(render_mutex_);
+    render_locked(static_cast<VkCommandBuffer>(vk_command_buffer));
+    last_qt_render_ = std::chrono::steady_clock::now().time_since_epoch().count();
+}
+
+void Bridge::start_hidden_renderer(QVulkanInstance* instance, const nitid::VulkanDevice& device, double refresh_hz)
+{
+    vk_ = instance->deviceFunctions(device.device);
+    vk_device_ = device;
+    VkCommandPoolCreateInfo pci{};
+    pci.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+    pci.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+    pci.queueFamilyIndex = device.queue_family;
+    VkCommandBufferAllocateInfo cai{};
+    cai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    cai.commandBufferCount = 1;
+    VkFenceCreateInfo fci{};
+    fci.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    if (vk_->vkCreateCommandPool(device.device, &pci, nullptr, &hidden_pool_) != VK_SUCCESS ||
+        (cai.commandPool = hidden_pool_, vk_->vkAllocateCommandBuffers(device.device, &cai, &hidden_cmd_) != VK_SUCCESS) ||
+        vk_->vkCreateFence(device.device, &fci, nullptr, &hidden_fence_) != VK_SUCCESS) {
+        std::println(stderr, "nitid-qt: can't set up rendering while the window is hidden (Vulkan); playback pauses then");
+        stop_hidden_renderer();
+        return;
+    }
+    last_qt_render_ = std::chrono::steady_clock::now().time_since_epoch().count();
+    hidden_thread_ = std::thread([this, period = 1.0 / std::max(refresh_hz, 24.0)] { hidden_renderer_loop(period); });
+}
+
+void Bridge::stop_hidden_renderer()
+{
+    hidden_stop_ = true;
+    if (hidden_thread_.joinable()) hidden_thread_.join();
+    if (!vk_) return;
+    if (hidden_fence_) vk_->vkDestroyFence(vk_device_.device, hidden_fence_, nullptr);
+    if (hidden_pool_) vk_->vkDestroyCommandPool(vk_device_.device, hidden_pool_, nullptr);  // frees hidden_cmd_
+    hidden_fence_ = VK_NULL_HANDLE;
+    hidden_pool_ = VK_NULL_HANDLE;
+    hidden_cmd_ = VK_NULL_HANDLE;
+    vk_ = nullptr;
+}
+
+void Bridge::hidden_renderer_loop(double period_s)
+{
+    using clock = std::chrono::steady_clock;
+    const auto period = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(period_s));
+    const auto qt_gone = std::chrono::milliseconds(200);  // Qt hasn't drawn for this long: it stopped
+    bool hidden = false;
+    auto next = clock::now();
+    while (!hidden_stop_) {
+        next += period;
+        if (const auto now = clock::now(); next < now - period) next = now;  // fell behind: don't catch up in a burst
+        std::this_thread::sleep_until(next);
+        std::unique_lock lock(render_mutex_);  // checked with the lock held: Qt may have just drawn
+        if (quitting_ || hidden_stop_) break;
+        if (clock::now() - clock::time_point(clock::duration(last_qt_render_.load())) < qt_gone) {
+            if (hidden) std::println("Window drawn again");
+            hidden = false;
+            continue;
+        }
+        if (!hidden) std::println("Window not drawn (minimized or hidden): playing on");
+        hidden = true;
+        // One frame into our own command buffer, submitted and finished before the lock is released.
+        vk_->vkResetCommandBuffer(hidden_cmd_, 0);
+        VkCommandBufferBeginInfo bi{};
+        bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        vk_->vkBeginCommandBuffer(hidden_cmd_, &bi);
+        render_locked(hidden_cmd_);
+        vk_->vkEndCommandBuffer(hidden_cmd_);
+        VkSubmitInfo si{};
+        si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        si.commandBufferCount = 1;
+        si.pCommandBuffers = &hidden_cmd_;
+        if (vk_->vkQueueSubmit(vk_device_.queue, 1, &si, hidden_fence_) == VK_SUCCESS) {
+            vk_->vkWaitForFences(vk_device_.device, 1, &hidden_fence_, VK_TRUE, 2'000'000'000);
+            vk_->vkResetFences(vk_device_.device, 1, &hidden_fence_);
+        }
+    }
+}
+
+void Bridge::render_locked(VkCommandBuffer vk_command_buffer)
+{
     if (quitting_) return;
     std::vector<Command> cmds;
     {
@@ -193,7 +282,7 @@ void Bridge::render(void* vk_command_buffer)
     }
     if (unapplied) player_->apply_settings();
     player_->before_render();
-    const bool playing = player_->engine().render_texture_frame(static_cast<VkCommandBuffer>(vk_command_buffer));
+    const bool playing = player_->engine().render_texture_frame(vk_command_buffer);
     if (!player_->after_render(playing) && !quitting_.exchange(true)) on_gui([] { QGuiApplication::quit(); });
     take_snapshot();
 }

@@ -38,6 +38,7 @@ App::App(AppOptions options)
     hooks.title_changed = [this] { update_title(); };
     hooks.file_opened = [this](const nitid::SourceInfo& src) { fit_window(src); };
     player_ = std::make_unique<Player>(std::move(options), std::move(hooks));
+    player_->enable_mpris("Nitid", "nitid");
 }
 
 App::~App()

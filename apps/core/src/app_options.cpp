@@ -22,6 +22,7 @@ int parse_app_options(int argc, char** argv, std::string_view app_name, AppOptio
         ->check(CLI::ExistingPath);
     cli.add_flag("!--no-folder", o.folder_playlist, "Play only the files given, not the other videos in the file's folder");
     cli.add_flag("!--no-next", o.auto_next, "Stop at the end of each file instead of playing the next one (F8: next file)");
+    cli.add_flag("!--no-mpris", o.mpris, "Don't show Nitid in the desktop's media controls (MPRIS: media widget, lock screen, headphone buttons)");
     // Two plain flags: CLI11 sets a "--x{1},--no-x{0}" flag's variable even when neither is given.
     bool resume_on = false, resume_off = false;
     auto* resume_flag = cli.add_flag("--resume", resume_on, "Continue each file where it was left (default: yes, but off in test runs)");

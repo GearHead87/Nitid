@@ -214,10 +214,21 @@ void Player::step_speed(int dir)
     set_speed(next);
 }
 
+void Player::enable_mpris(std::string identity, std::string desktop_entry)
+{
+    mpris_identity_ = std::move(identity);
+    mpris_desktop_ = std::move(desktop_entry);
+}
+
 void Player::start()
 {
     namespace fs = std::filesystem;
     std::error_code ec;
+    if (opts_.mpris && !mpris_identity_.empty()) {
+        auto m = std::make_unique<Mpris>(mpris_identity_, mpris_desktop_);
+        if (std::string why; m->start(&why)) mpris_ = std::move(m);
+        else std::println("Media controls (MPRIS): unavailable: {}", why);
+    }
     if (opts_.capture_screen) {
         open_live("");
     } else if (!opts_.pipewire.empty()) {
@@ -338,6 +349,8 @@ bool Player::open_path(const std::string& path)
     ended_ = false;
     error_.clear();
     open_path_ = path;
+    ++track_seq_;
+    mpris_last_pos_ = -1;
     saved_position_ = -1;
     t_resume_saved_ = clock_type::now();
     std::println("Opened {} ({} {}x{} @ {:.3f} fps, {})", source_.name, source_.codec, source_.width, source_.height,
@@ -823,6 +836,8 @@ std::string Player::title() const
 
 void Player::before_render()
 {
+    run_mpris_commands();
+    publish_mpris();
     const double t = now();
     if (was_camera_ && !engine_->camera_active()) {  // stopped by an error (e.g. the device went away)
         was_camera_ = false;
@@ -921,6 +936,85 @@ void Player::finish()
     if (!ended_) save_position();
     if (has_source_) std::println("{}", stats_report(source_, settings_, engine_->stats()));
     if (sub_style_dirty_) save_subtitle_style();
+}
+
+void Player::run_mpris_commands()
+{
+    if (!mpris_) return;
+    for (const auto& c : mpris_->take_commands()) {
+        using C = MprisCommand;
+        static const char* names[] = {"Play", "Pause", "PlayPause", "Stop", "Next", "Previous", "Seek", "SetPosition",
+                                      "Volume", "Rate", "OpenUri", "Quit"};
+        std::println("Media controls: {}{}", names[c.kind],
+                     c.kind == C::SeekBy || c.kind == C::SetPosition || c.kind == C::SetVolume || c.kind == C::SetRate
+                         ? std::format(" {:.2f}", c.value)
+                         : c.kind == C::OpenUri ? " " + c.text : "");
+        const bool file = has_source_ && !source_.live;
+        switch (c.kind) {
+            case C::Play:
+                if (has_source_ && (ended_ || engine_->paused())) dispatch(Action::TogglePause);
+                break;
+            case C::Pause:
+                if (has_source_ && !ended_ && !engine_->paused()) dispatch(Action::TogglePause);
+                break;
+            case C::PlayPause: dispatch(Action::TogglePause); break;
+            case C::Stop:
+                if (has_source_) engine_->set_paused(true);
+                if (file) engine_->seek(0);
+                break;
+            case C::Next: step_file(+1); break;
+            case C::Previous: step_file(-1); break;
+            case C::SeekBy:
+                if (file) engine_->seek(std::max(0.0, engine_->position() + c.value));
+                break;
+            case C::SetPosition:  // only for the file open now, and inside it
+                if (file && c.track == track_seq_ && c.value >= 0 && (source_.duration_s <= 0 || c.value <= source_.duration_s))
+                    engine_->seek(c.value);
+                break;
+            case C::SetVolume:
+                engine_->set_volume(float(std::clamp(c.value, 0.0, 2.0)));
+                if (c.value > 0 && engine_->muted()) engine_->set_muted(false);
+                break;
+            case C::SetRate:  // MPRIS: a rate of 0 means pause
+                if (c.value > 0) set_speed(c.value);
+                else if (has_source_ && !ended_ && !engine_->paused()) dispatch(Action::TogglePause);
+                break;
+            case C::OpenUri: open_file(c.text); break;
+            case C::Quit: dispatch(Action::Quit); break;
+        }
+    }
+}
+
+void Player::publish_mpris()
+{
+    if (!mpris_) return;
+    MprisState s;
+    s.has_source = has_source_;
+    s.at = clock_type::now();
+    if (has_source_) {
+        s.live = source_.live;
+        s.paused = engine_->paused();
+        s.ended = ended_;
+        s.position = engine_->position();
+        s.duration = source_.duration_s;
+        s.speed = engine_->speed();
+        s.title = std::filesystem::path(source_.name).stem().string();
+        if (!source_.live && !open_path_.empty()) s.url = uri_from_path(open_path_);
+        // A seek: the position moved more than a second away from where playing would have taken it.
+        if (!s.live && mpris_last_pos_ >= 0) {
+            const double played = s.paused || s.ended ? 0 : std::chrono::duration<double>(s.at - mpris_last_at_).count() * s.speed;
+            if (std::abs(s.position - (mpris_last_pos_ + played)) > 1.0) ++seek_seq_;
+        }
+        mpris_last_pos_ = s.position;
+        mpris_last_at_ = s.at;
+    }
+    s.volume = engine_->volume();
+    s.muted = engine_->muted();
+    s.track = track_seq_;
+    s.seeks = seek_seq_;
+    s.can_next = playlist_index_ >= 0 && playlist_index_ + 1 < int(playlist_.size());
+    s.can_previous = playlist_index_ > 0;
+    mpris_->publish(s);
 }
 
 void Player::dispatch(Action a)

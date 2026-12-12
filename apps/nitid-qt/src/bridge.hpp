@@ -23,12 +23,18 @@
 #include <QVariantMap>
 
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <thread>
 #include <vector>
 
+#include <vulkan/vulkan.h>
+
 class QQuickView;
+class QVulkanDeviceFunctions;
+class QVulkanInstance;
 
 namespace nitid_qt {
 
@@ -69,6 +75,13 @@ public:
 
     // Render thread, once per frame (QQuickWindow::beforeRendering): queued commands, then the frame into `cmd`.
     void render(void* vk_command_buffer);
+
+    // While Qt doesn't draw the window (minimized, on another virtual desktop, the screen locked: Qt stops rendering
+    // a window that isn't shown), a thread of ours renders the frames instead, at the display's rate, so the video,
+    // its sound and the desktop's media controls carry on. When Qt draws again it takes over at its next frame.
+    // (Without this the picture stopped while the sound went on, and the sound fell silent once the window came back.)
+    void start_hidden_renderer(QVulkanInstance* instance, const nitid::VulkanDevice& device, double refresh_hz);
+    void stop_hidden_renderer();  // GUI thread, before finish()
 
     // --- QML ---------------------------------------------------------------------------------------------------
     Q_INVOKABLE void act(const QString& action);     // an action by its keys.conf name ("pause", "record", ...)
@@ -170,6 +183,8 @@ private:
     void app_action(nitid_app::Action a);          // GUI thread
     void edit_settings(std::function<void(nitid::Settings&)> f);  // a settings change, applied on the render thread
     void take_snapshot();                          // render thread
+    void render_locked(VkCommandBuffer cmd);       // render() / the hidden renderer, with render_mutex_ held
+    void hidden_renderer_loop(double period_s);
     void update_properties();                      // GUI thread, from the latest snapshot
     void edited(bool settings, bool controls, bool subs = false);  // GUI thread: the copy changed; QML hears it once per event pass
     void edit_subtitles(std::function<void(nitid::SubtitleStyle&)> f);  // a subtitle style change
@@ -209,6 +224,16 @@ private:
     QStringList fonts_;
     QTimer timer_;
     std::atomic<bool> quitting_{false};
+    // The hidden renderer: render_mutex_ makes it and Qt's render thread take turns with the engine (and the queue).
+    std::mutex render_mutex_;
+    std::atomic<std::chrono::steady_clock::rep> last_qt_render_{0};  // steady_clock ticks of Qt's last frame
+    std::thread hidden_thread_;
+    std::atomic<bool> hidden_stop_{false};
+    QVulkanDeviceFunctions* vk_ = nullptr;
+    nitid::VulkanDevice vk_device_{};
+    VkCommandPool hidden_pool_ = VK_NULL_HANDLE;
+    VkCommandBuffer hidden_cmd_ = VK_NULL_HANDLE;
+    VkFence hidden_fence_ = VK_NULL_HANDLE;
     std::atomic<bool> ui_visible_atomic_{true};  // read by the capture hook on the render thread
 
     QVariantMap state_, settings_, controls_, subtitles_, caps_, media_props_;

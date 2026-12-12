@@ -18,6 +18,7 @@ struct AppOptions {
     std::vector<std::string> files;
     bool folder_playlist = true; // one file: play the other videos in its folder after it (--no-folder turns it off)
     bool auto_next = true;       // at the end of a file, play the next one in the playlist (--no-next)
+    bool mpris = true;           // show up in the desktop's media controls (--no-mpris)
     int resume = -1;             // continue files where they were left: -1 auto (off in test runs), 0 off, 1 on
     // Sound track (0.13): a number in the list from 1, or a language; empty = the file's default track
     std::string audio_track;

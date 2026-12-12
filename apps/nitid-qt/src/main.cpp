@@ -94,8 +94,11 @@ int main(int argc, char** argv)
                 for (auto* it : root->findChildren<VideoItem*>()) it->update();
         });
 
+        bridge.start_hidden_renderer(&inst, vd, hz);
+
         view->show();
         const int rc = app.exec();
+        bridge.stop_hidden_renderer();
         view->hide();
         bridge.finish();
         view.reset();  // Qt's swapchain and resources before the engine's device

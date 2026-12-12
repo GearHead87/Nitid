@@ -11,6 +11,7 @@
 #include "app_options.hpp"
 #include "camera_setup.hpp"
 #include "key_bindings.hpp"
+#include "mpris.hpp"
 #include "resume.hpp"
 
 #include <nitid/nitid.hpp>
@@ -64,6 +65,11 @@ public:
     bool after_render(bool playing);
     // Prints the final report (when the app quits).
     void finish();
+
+    // Desktop media controls (MPRIS, 0.14), started by start() unless --no-mpris. identity: the name the desktop
+    // shows; desktop_entry: the app's .desktop file name (without .desktop), for its icon. Call before start().
+    void enable_mpris(std::string identity, std::string desktop_entry);
+    std::string mpris_name() const { return mpris_ ? mpris_->bus_name() : std::string(); }  // "" if not running
 
     // Does an action: the player's own, or Hooks::app_action for the app's.
     void dispatch(Action a);
@@ -145,6 +151,8 @@ private:
     void save_position();                     // the open file's position, for resuming (or forgets it)
     void media_changed();
     void print_playlist(int index) const;  // when a new playlist is made
+    void run_mpris_commands();             // before_render: what the desktop asked for
+    void publish_mpris();                  // before_render: the state the desktop reads
 
     using clock_type = std::chrono::steady_clock;
     AppOptions opts_;
@@ -175,6 +183,13 @@ private:
     double saved_position_ = -1;       // the position last saved for resuming
     clock_type::time_point t_resume_saved_{};
     uint64_t media_version_ = 0;
+    // Desktop media controls (0.14)
+    std::unique_ptr<Mpris> mpris_;
+    std::string mpris_identity_, mpris_desktop_;
+    uint64_t track_seq_ = 0;  // a new number each time a file opens
+    uint64_t seek_seq_ = 0;   // a new number each time the position jumps
+    double mpris_last_pos_ = -1;
+    clock_type::time_point mpris_last_at_{};
     clock_type::time_point t_sub_saved_{};
     std::string camera_note_;  // the last setup / start problem (cleared when the camera starts)
     bool was_recording_ = false;  // to notice when the engine ends a recording (seek, size change)
