@@ -45,7 +45,7 @@ grep -hE ' (E|W): ' "$res"/pkgs/*/namcap.txt | cut -c1-200 | sed 's/^/   /' || e
 fi
 
 # --- 3: the packaged files on this GPU -------------------------------------------------------------------------
-if nvidia-smi --query-compute-apps=name --format=csv,noheader | grep -qv kwin; then
+if nvidia-smi --query-compute-apps=name --format=csv,noheader | grep -vE "kwin|chrome|chromium|firefox" | grep -q .; then
   echo "a GPU program is running (a game?): skipping the GPU part"; exit 1
 fi
 root=$(mktemp -d /tmp/nitid-aur-run.XXXXXX)

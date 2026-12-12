@@ -25,7 +25,7 @@ rm -rf "$out"; mkdir -p "$out/cfg" "$out/state" "$out/pl"
 export XDG_CONFIG_HOME="$out/cfg" XDG_STATE_HOME="$out/state"
 cp "$media/tracks.mkv" "$out/pl/a.mkv"; cp "$media/tracks.mkv" "$out/pl/b.mkv"
 cd /tmp
-if nvidia-smi --query-compute-apps=name --format=csv,noheader | grep -qv kwin; then echo "a GPU program is running (a game?): not running"; exit 1; fi
+if nvidia-smi --query-compute-apps=name --format=csv,noheader | grep -vE "kwin|chrome|chromium|firefox" | grep -q .; then echo "a GPU program is running (a game?): not running"; exit 1; fi
 sink=nitid_test_sink
 mod=$(pactl load-module module-null-sink sink_name=$sink sink_properties=device.description=NitidTest)
 trap 'pactl unload-module $mod' EXIT

@@ -282,6 +282,28 @@ playlist, resume, sound tracks and chapters, tested in [tests/v0.13](../../v0.13
     generation HIGH misses some refreshes" item in PLAN.md), so not a regression. 0.13 doesn't change the rendering
     path.
 
+## 0.14.0 (2026-12-12)
+
+[output-2026-12-12-v0.14.0.md](output-2026-12-12-v0.14.0.md) (tarball built by `docker-build.sh` before the run, 39
+MB; driver 620.85.02, new since 0.13.0). New in 0.14: the desktop's media controls (MPRIS), nitid-qt playing on while
+minimized, the user guide in `share/doc/nitid`; tested in [tests/v0.14](../../v0.14/README.md).
+- **Same as 0.13.0:**
+  - identical frames to the developer build in all six jobs, and the same export;
+  - the subtitle picture bit for bit the developer build's;
+  - nitid-qt's picture bit for bit the tarball nitid's; no Qt warnings.
+- **Camera setup:** unchanged since v0.13.0, so no password test was needed. The camera row was skipped (no device).
+- **The 0.13 and 0.14 tests on the tarball's programs** (`run.sh <tarball>/bin`): v0.13 01–04 and v0.14 01 (MPRIS),
+  02 (minimized) all pass.
+- **Three rows ran badly in this run, from the desktop, not the build:** the first 540p row (29 fps, 154 missed
+  refreshes, and "no upscale needed": the window wasn't the size the player asked for), the 540p DLSS row (29 fps,
+  107) and the DLSS-G lite 4x 4K row (29 fps, 129). The desktop was in use during the run (Chrome active, a
+  nitid-qt started from the app menu just before). Rerun interleaved with the published 0.13.0 tarball, two rounds:
+  - 540p: 0.13.0 VSR high, 0 / 30 missed; 0.14.0 VSR high, 0 / 0.
+  - 540p DLSS + DLSS-G: 0.13.0 0 / 3; 0.14.0 0 / 0.
+  - DLSS-G lite 4x 4K: 0.13.0 0 / 0; 0.14.0 13 / 0.
+  - All at 165 fps; the same as 0.13.0. The other rows: frame gen HIGH + compare 0 missed (45 late), DLSS 5 2 / 1,
+    recording 1, nitid-qt 0 / 1; the rest 0 to 2.
+
 ## Findings
 
 - **The DLSS runtime comes from NVIDIA's GitHub SDK repository** (raw files at a pinned tag, SHA-256 checked by
