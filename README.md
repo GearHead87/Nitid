@@ -156,6 +156,7 @@ To remove the per-user runtimes: `nitid-setup-vfx --uninstall`, `nitid-setup-dls
 - [docs/building.md](docs/building.md): building from source, running
 - [docs/releasing.md](docs/releasing.md): how releases and the AUR packages are built and published
 - [docs/architecture.md](docs/architecture.md): how the engine works
+- [docs/development.md](docs/development.md): how we work: building a feature or fix, testing it locally, releasing
 - [PLAN.md](PLAN.md): the plan and findings; tests in [tests/](tests/) and [tools/spikes/](tools/spikes/)
 
 ## License
