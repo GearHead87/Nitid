@@ -109,6 +109,8 @@ Clean install: the runtimes are 578 MB (VFX) and 64 MB (DLSS).
   the packaged files on the GPU. New in the log: "libfakeroot internal error: payload not recognized!" while
   packaging the two runtime recipes and `nitid-bin` (makepkg goes on and the packages are complete: they install and
   pass the checks); it comes from the Arch container's fakeroot, not from the recipes.
+- **0.14.0 published (2026-12-12):** release run 48954808004, every job passed (AUR: build, test, publish). The AUR's
+  git shows `nitid-bin` and `nitid` at 0.14.0-1; its web page still showed 0.13.0-1 right after (it lags, as before).
 
 ## Not tested
 
