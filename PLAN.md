@@ -49,6 +49,10 @@ Things left out of the phases so far, so nothing is lost. None is being worked o
 | Arch package | Phase 5 (0.8) | ✅ 0.12.1: the AUR packages (`nitid-bin`, `nitid`, the two runtime packages), `packaging/arch/aur/` |
 | Separate packages (`libnitid`, `nitid`, `nitid-cli`) | Phase 6 | ✅ 0.12.1, on the AUR: `nitid` is split into `libnitid` / `nitid` / `nitid-qt` / `nitid-cli`. The tarball and `nitid-bin` still ship everything together. |
 | License (was waiting on the user) | Decisions | ✅ **MIT** (2026-12-01, [LICENSE](LICENSE)). Nitid reuses no Veyra code; MIT also sits well with the NVIDIA SDK code in the DLSS module and the LGPL libraries the tarball bundles. |
+| Playlist / next file | Suggested 2026-12-11 | ✅ 0.13: the video's folder in episode order, or the files / folders given; the next file plays by itself; F7 / F8, the Playlist panel |
+| Resume where you left off | Suggested 2026-12-11 | ✅ 0.13: `~/.local/state/nitid/resume`; finished or barely-started files start at 0; Home goes back to the start |
+| Choosing the sound track | Suggested 2026-12-11 | ✅ 0.13: A, the Audio menu, `--audio-track`; the language kept for the next file; recordings and exports copy it |
+| Chapters | Suggested 2026-12-11 | ✅ 0.13: `;` / `'`, marks on the seek bar, the chapter list |
 
 **Left out while building (smaller gaps)**
 
@@ -61,21 +65,6 @@ Things left out of the phases so far, so nothing is lost. None is being worked o
 | Frame generation HIGH misses some refreshes | Phase 2 (0.3) | 0–50 missed in 12 s at 165 Hz when a ~10 ms generation burst holds the GPU at the wrong moment; MEDIUM (the default) is clean. | investigation |
 | The players' missing-runtime tooltips seen on screen | 0.12.2 | The text is tested (it is `nitid-cli info`'s, tests/v0.12/03) and both players build, but nobody has hovered over a greyed-out choice yet to check the wrapping and size. Start a player with `NITID_VFX_DIR` / `NITID_DLSS_DIR` pointing at an empty folder and hover over Upscaler, Enhance and Frame gen. | minutes |
 | Virtual camera extras in the AUR packages | Arch package (0.12.1) | A `modules-load.d` / `modprobe.d` file so v4l2loopback loads at boot, and a polkit action + fixed helper in `/usr/lib/nitid/` so the prompt says "Nitid needs to load the virtual camera driver" instead of the raw `modprobe` line. Today the packages work like the tarball (pkexec, 0.10.2). | small |
-
-**Ideas suggested on 2026-12-11 (not asked for yet)**
-
-From the list of player features suggested before 0.13; the user chose the playlist, resume, sound tracks and
-chapters, which 0.13 has.
-
-| Item | Notes | Size |
-|---|---|---|
-| Screenshot of the enhanced picture | PNG of the picture shown (one key) | small |
-| Frame by frame | Step forward / back while paused (checking upscaling and frame generation) | small |
-| Zoom, crop, aspect override | Fill the screen, cut black bars, force 4:3 / 16:9 | small–medium |
-| Media keys through the desktop (MPRIS) | KDE's media widget, headphone buttons. 0.13 only maps the keyboard's media keys when the window has the focus | small |
-| Deinterlacing | Old DVDs and TV recordings | medium |
-| Anime upscaler, automatic settings per source, seek-bar thumbnails, batch export, `nitid-cli compare`, streaming URLs (yt-dlp), lower-power mode | Features that build on Nitid's strengths | small–medium each |
-| An mpv filter / plugin, interface translations, an update check for tarball users, `nitid-cli report`, a user guide | Reaching more users, project quality | various |
 
 **Waiting on hardware or a later decision**
 
