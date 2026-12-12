@@ -103,6 +103,12 @@ Clean install: the runtimes are 578 MB (VFX) and 64 MB (DLSS).
 - **0.13.0 published (2026-12-11):** release run 48828388763, every job passed (AUR: build, test, publish). The AUR's
   git shows `nitid-bin` and `nitid` at 0.13.0-1; its search API still showed 0.12.2-1 right after (it lags, as
   before).
+- **0.14.0 (2026-12-12), before release:** [output](output-2026-12-12-v0.14.0.md). All four recipes build with the
+  same namcap counts as 0.13.0 (2 / 112, 0 / 9, 1 / 72, 5 / 14); the source build finds `dbus-1` for the app core's
+  media controls (already a dependency); the clean install reports 0.14.0; both exports and both players work from
+  the packaged files on the GPU. New in the log: "libfakeroot internal error: payload not recognized!" while
+  packaging the two runtime recipes and `nitid-bin` (makepkg goes on and the packages are complete: they install and
+  pass the checks); it comes from the Arch container's fakeroot, not from the recipes.
 
 ## Not tested
 
