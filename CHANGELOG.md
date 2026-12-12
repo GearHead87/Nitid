@@ -8,6 +8,30 @@ release workflow puts that section at the top of the GitHub release, followed by
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-12
+
+Desktop media controls and a user guide.
+
+### Added
+
+- **Desktop media controls (MPRIS)**, in both players.
+  - Nitid shows up in the desktop's media controls: KDE Plasma's media widget and lock screen, GNOME's notification
+    area. They show the title, the length and the position, and can play, pause, stop, seek and go to the
+    previous / next file; the volume and the speed can be changed from there too.
+  - Headphone buttons and the keyboard's media keys go through them, so they work while another window has the
+    focus.
+  - The desktop gets its answer at once, even while Nitid's window is minimized.
+  - `--no-mpris` turns it off.
+- **User guide** ([docs/user-guide.md](docs/user-guide.md), also in the tarball's `share/doc/nitid`): what each
+  setting does, good settings for common kinds of video, how to see whether the GPU keeps up, and fixes for common
+  problems.
+
+### Fixed
+
+- **nitid-qt stopped while its window was minimized** (or on another virtual desktop, or the screen locked): the
+  picture stopped while the sound went on, and once the window came back the sound fell silent. It now plays on, in
+  sync, like nitid.
+
 ## [0.13.0] - 2026-12-11
 
 Everyday player features, in both players (`nitid` and `nitid-qt`).
@@ -529,7 +553,8 @@ display, on Linux. Test results: [tests/v0.1](https://github.com/GearHead87/Niti
 - No audio, no seeking, no on-screen menu and no HDR output yet.
 - Needs an NVIDIA RTX GPU; frame generation needs RTX 40 or 50.
 
-[Unreleased]: https://github.com/GearHead87/Nitid/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/GearHead87/Nitid/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/GearHead87/Nitid/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/GearHead87/Nitid/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/GearHead87/Nitid/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/GearHead87/Nitid/compare/v0.12.0...v0.12.1

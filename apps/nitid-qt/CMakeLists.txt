@@ -6,12 +6,12 @@
 
 cmake_minimum_required(VERSION 3.25)
 
-project(nitid-qt VERSION 0.13.0 LANGUAGES CXX)
+project(nitid-qt VERSION 0.14.0 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 
 if(NOT TARGET nitid::nitid)
-  find_package(libnitid 0.13 CONFIG REQUIRED)
+  find_package(libnitid 0.14 CONFIG REQUIRED)
 endif()
 find_package(Qt6 6.7 REQUIRED COMPONENTS Gui Qml Quick QuickControls2)
 find_package(Qt6 6.7 QUIET COMPONENTS WaylandClient)  # (if present) makes its Wayland platform plugin known to the deploy step

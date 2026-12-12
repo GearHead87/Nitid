@@ -96,7 +96,7 @@ done
 # bin/nitid-setup-{vfx,dlss,dlss5} and share/applications/*.desktop come from cmake --install
 doc="$stage/share/doc/nitid"
 mkdir -p "$doc/licenses"
-cp "$repo/README.md" "$repo/CHANGELOG.md" "$here/THIRD-PARTY-NOTICES.md" "$doc/"
+cp "$repo/README.md" "$repo/CHANGELOG.md" "$repo/docs/user-guide.md" "$here/THIRD-PARTY-NOTICES.md" "$doc/"
 [ -f "$repo/LICENSE" ] && cp "$repo/LICENSE" "$doc/"
 cp -r "$deps/share/licenses/." "$doc/licenses/"
 mkdir -p "$doc/licenses/Maxine-VFX-SDK"

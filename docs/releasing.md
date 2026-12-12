@@ -50,7 +50,7 @@ nitid-X.Y.Z-linux-x86_64/
   lib/libSDL3.so.0              SDL 3
   lib/libQt6*.so.6, lib/qt6/    Qt 6.12.1, LGPL (libraries; plugins and QML modules), for nitid-qt (build-deps.sh, Qt's deploy API)
   README.txt
-  share/doc/nitid/              CHANGELOG.md, README.md, THIRD-PARTY-NOTICES.md, licenses/
+  share/doc/nitid/              CHANGELOG.md, README.md, user-guide.md, THIRD-PARTY-NOTICES.md, licenses/
 ```
 
 - **Bundled:** FFmpeg and SDL3, built from source, because distros ship different FFmpeg versions. Versions and

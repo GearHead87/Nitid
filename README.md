@@ -37,7 +37,8 @@ talks about. Its file is [packaging/desktop/icons/nitid.svg](packaging/desktop/i
   after upscaling. Font, size, colours, position and timing are yours to set.
 - **Playback speed:** 0.25x to 4x; the sound keeps its pitch, and slow motion stays smooth.
 - **A player for every day:** the other videos in the folder play next, in episode order; each video continues where
-  you left it; choose the sound track (language, commentary); jump between chapters.
+  you left it; choose the sound track (language, commentary); jump between chapters; control it from the desktop's
+  media controls and your headphones.
 - **Keep the result:** export a file with the GPU's encoder (NVENC: HEVC, H.264, AV1), record while you watch, or use
   the picture as a webcam in OBS, Discord, Zoom ... (virtual camera).
 - **Presets:** save your favourite settings under a name and switch between them.
@@ -100,6 +101,7 @@ was found; if one is missing, it says where it looked and how to install it.
 | Continue where you stopped | Just open the video again (`Home` goes back to the start); `--no-resume` turns it off |
 | Another sound track | `A`, or the Audio button (shown when a video has more than one); `nitid movie.mkv --audio-track ja` |
 | Chapters | `;` / `'` previous / next chapter; marks on the seek bar; the list in the playlist panel (`F6`) |
+| Control it from the desktop | Nitid appears in your desktop's media controls (panel widget, lock screen); headphone and keyboard media buttons work even when another window has the focus. `--no-mpris` turns it off |
 | Enhance a game, stream or any window | `W` in the player, or `nitid --capture-screen`: your desktop asks which screen or window, every time |
 | Compare with the original | `X`, then drag the line |
 | Change the upscaler / frame generation | `V` / `G`, or the Settings panel (`P`) |
@@ -111,7 +113,8 @@ was found; if one is missing, it says where it looked and how to install it.
 | Save your settings | The Settings panel, or `nitid-cli presets save NAME`; `K` switches presets; `nitid --preset NAME` |
 | DLSS 5 | `nitid-setup-dlss5 /path/to/nvngx_dlssnr.dll` once (a copy you supply; Nitid doesn't download it), then `E` |
 
-`nitid --help` and `nitid-cli --help` list every option.
+`nitid --help` and `nitid-cli --help` list every option. **What each setting does and which to choose:** the
+[user guide](docs/user-guide.md).
 
 ## Keys
 
@@ -152,6 +155,7 @@ To remove the per-user runtimes: `nitid-setup-vfx --uninstall`, `nitid-setup-dls
 
 ## Documents
 
+- [docs/user-guide.md](docs/user-guide.md): what each setting does, good settings for common videos, fixing problems
 - [CHANGELOG.md](CHANGELOG.md): what each version changed
 - [docs/building.md](docs/building.md): building from source, running
 - [docs/releasing.md](docs/releasing.md): how releases and the AUR packages are built and published

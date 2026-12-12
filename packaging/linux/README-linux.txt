@@ -52,6 +52,6 @@ Files
                   program run under Proton), the bundled FFmpeg, SDL3 and Qt libraries; lib/qt6: Qt's plugins and QML
                   modules
   share/applications  app menu entries (copy into ~/.local/share/applications; they expect bin/ on PATH)
-  share/doc/nitid LICENSE (Nitid: MIT), CHANGELOG.md, README.md, THIRD-PARTY-NOTICES.md, licenses/ (the others')
+  share/doc/nitid LICENSE (Nitid: MIT), CHANGELOG.md, README.md, user-guide.md, THIRD-PARTY-NOTICES.md, licenses/ (the others')
 
 Source, issues and releases: https://github.com/GearHead87/Nitid
