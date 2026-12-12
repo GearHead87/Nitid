@@ -66,6 +66,27 @@ Things left out of the phases so far, so nothing is lost. None is being worked o
 | The players' missing-runtime tooltips seen on screen | 0.12.2 | The text is tested (it is `nitid-cli info`'s, tests/v0.12/03) and both players build, but nobody has hovered over a greyed-out choice yet to check the wrapping and size. Start a player with `NITID_VFX_DIR` / `NITID_DLSS_DIR` pointing at an empty folder and hover over Upscaler, Enhance and Frame gen. | minutes |
 | Virtual camera extras in the AUR packages | Arch package (0.12.1) | A `modules-load.d` / `modprobe.d` file so v4l2loopback loads at boot, and a polkit action + fixed helper in `/usr/lib/nitid/` so the prompt says "Nitid needs to load the virtual camera driver" instead of the raw `modprobe` line. Today the packages work like the tarball (pkexec, 0.10.2). | small |
 
+**Suggested features not chosen yet** (suggested 2026-12-11 and ranked 2026-12-12 by how useful they are; the user
+chose MPRIS and the user guide for 0.14)
+
+| Rank | Item | What it does for the user | Size |
+|---|---|---|---|
+| 2 | Streaming links (yt-dlp) | Play a YouTube / website link with the enhancements; the low-quality video people watch most is online | small–medium |
+| 3 | Seek-bar preview pictures | A small picture of that moment when hovering over the seek bar, to find a scene | medium |
+| 4 | Screenshot | One key saves the enhanced picture as a PNG | small |
+| 5 | Zoom, crop, aspect ratio | Fill the screen, cut burned-in black bars, force 4:3 / 16:9 for files stored at the wrong shape | small–medium |
+| 6 | Automatic settings per video | Pick the upscaler, enhancement and frame generation from the video's resolution, quality and frame rate | small–medium |
+| 7 | Deinterlacing | Old DVDs, TV and camcorder recordings without comb lines (the upscaler sharpens them today) | medium |
+| 8 | Batch export | `nitid-cli export` on a whole folder | small–medium |
+| 9 | Anime upscaler | A second upscaler for drawn video (crisp lines, flat colour), e.g. Anime4K (MIT) | medium |
+| 10 | Frame by frame | Step one frame forward / back while paused | small |
+| 12 | Lower-power mode | One switch for lighter settings and no frame generation (laptops, quiet PCs) | small |
+| 13 | `nitid-cli report` | One file with the GPU, driver, version, runtimes and recent errors for bug reports | small |
+| 14 | Update check | Tells tarball users about a new version (AUR users already get it) | small |
+| 15 | `nitid-cli compare` | A side-by-side / split video of two settings, saved to a file | small |
+| 16 | Interface translations | Menus and messages in other languages; ongoing work for every new feature | medium, then ongoing |
+| 17 | A Nitid filter / plugin for mpv | Nitid's upscaling inside mpv; ties Nitid to mpv's internals | large |
+
 **Waiting on hardware or a later decision**
 
 | Item | From | Notes |
