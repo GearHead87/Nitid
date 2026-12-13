@@ -14,8 +14,7 @@
 ## The name and the icon
 
 **Nitid** (adjective): bright, shining, clear. From the Latin *nitidus*, "shining, gleaming, polished", from *nitere*,
-"to shine"; in Spanish and Catalan, *nítido* / *nítid* still means sharp and clear. That is what Nitid does to a
-picture.
+"to shine"; in Spanish and Catalan, *nítido* / *nítid* still means sharp and clear. That is what Nitid does to a picture.
 
 **The icon** shows the same idea. In the corner of a frame are four big, blurry pixels: a low-resolution picture. The
 arrow grows it into the full, crisp frame: the upscaled picture. Orange stands for the warmth and light the name
