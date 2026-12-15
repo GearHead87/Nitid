@@ -267,6 +267,16 @@ void Bridge::hidden_renderer_loop(double period_s)
 void Bridge::render_locked(VkCommandBuffer vk_command_buffer)
 {
     if (quitting_) return;
+    try {
+        render_frame(vk_command_buffer);
+    } catch (const std::exception& e) {  // the engine can't go on (the GPU or its driver failed): quit, main() says why
+        fatal_error_ = e.what();
+        if (!quitting_.exchange(true)) on_gui([] { QGuiApplication::quit(); });
+    }
+}
+
+void Bridge::render_frame(VkCommandBuffer vk_command_buffer)
+{
     std::vector<Command> cmds;
     {
         std::lock_guard lock(mutex_);

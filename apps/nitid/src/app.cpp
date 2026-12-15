@@ -122,10 +122,7 @@ int App::run()
 {
     // Wayland app id / X11 class "nitid": matches nitid.desktop, so the desktop shows its icon for the window
     SDL_SetAppMetadata("Nitid", std::string(nitid::version()).c_str(), "nitid");
-    if (!SDL_Init(SDL_INIT_VIDEO)) {
-        std::println(stderr, "SDL_Init failed: {}", SDL_GetError());
-        return 1;
-    }
+    if (!SDL_Init(SDL_INIT_VIDEO)) throw nitid::Error(std::string("Can't connect to the desktop (SDL): ") + SDL_GetError());
     dialog_event_ = SDL_RegisterEvents(1);
     player_->load_keys();  // after SDL_Init: key names need it
     ui_.set_keys(&player_->keys());
@@ -143,10 +140,7 @@ int App::run()
     int w = o.width, h = o.height;
     if (w <= 0 || h <= 0) w = int(usable.w * 0.8), h = int(usable.h * 0.8);
     window_ = SDL_CreateWindow("Nitid", w, h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
-    if (!window_) {
-        std::println(stderr, "SDL_CreateWindow failed: {}", SDL_GetError());
-        return 1;
-    }
+    if (!window_) throw nitid::Error(std::string("Can't open a window (SDL): ") + SDL_GetError());
     int pw = 0, ph = 0;
     SDL_GetWindowSizeInPixels(window_, &pw, &ph);
     const SDL_DisplayMode* dm = SDL_GetCurrentDisplayMode(display);

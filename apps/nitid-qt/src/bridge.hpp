@@ -71,6 +71,8 @@ public:
     void set_view(QQuickView* view);  // for the title, fullscreen, window size, grabs
     void start();                     // opens what the command line asked for (Player::start)
     void finish();                    // the final report (after the event loop)
+    // Why playback had to stop (the GPU failed while playing); empty normally. Read after the render threads ended.
+    const std::string& fatal_error() const { return fatal_error_; }
     nitid_app::Player& player() { return *player_; }
 
     // Render thread, once per frame (QQuickWindow::beforeRendering): queued commands, then the frame into `cmd`.
@@ -184,6 +186,7 @@ private:
     void edit_settings(std::function<void(nitid::Settings&)> f);  // a settings change, applied on the render thread
     void take_snapshot();                          // render thread
     void render_locked(VkCommandBuffer cmd);       // render() / the hidden renderer, with render_mutex_ held
+    void render_frame(VkCommandBuffer cmd);        // render_locked's work, which may throw
     void hidden_renderer_loop(double period_s);
     void update_properties();                      // GUI thread, from the latest snapshot
     void edited(bool settings, bool controls, bool subs = false);  // GUI thread: the copy changed; QML hears it once per event pass
@@ -224,6 +227,7 @@ private:
     QStringList fonts_;
     QTimer timer_;
     std::atomic<bool> quitting_{false};
+    std::string fatal_error_;
     // The hidden renderer: render_mutex_ makes it and Qt's render thread take turns with the engine (and the queue).
     std::mutex render_mutex_;
     std::atomic<std::chrono::steady_clock::rep> last_qt_render_{0};  // steady_clock ticks of Qt's last frame

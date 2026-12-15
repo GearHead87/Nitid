@@ -23,6 +23,7 @@ add_library(nitid_app_core STATIC
   src/playlist.cpp        # the playlist: files from the command line or the video's folder (0.13)
   src/resume.cpp          # where each file was left (0.13)
   src/mpris.cpp           # the desktop's media controls (0.14; libdbus loaded at run time)
+  src/fatal_error.cpp     # why a player stops: printed, and a message box when started without a terminal (0.14.1)
 )
 target_include_directories(nitid_app_core PUBLIC src ${CMAKE_CURRENT_LIST_DIR}/../common)  # common: options shared with nitid-cli
 target_include_directories(nitid_app_core PRIVATE ${NITID_APP_DBUS_INCLUDE_DIRS})

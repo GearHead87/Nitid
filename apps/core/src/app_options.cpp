@@ -18,8 +18,7 @@ int parse_app_options(int argc, char** argv, std::string_view app_name, AppOptio
     cli.set_version_flag("--version", std::string(nitid::version()));
     cli.add_option("files", o.files,
                    "Video files or folders to play, in order (one file: the other videos in its folder follow it). Or open one from the "
-                   "window, or --capture-screen")
-        ->check(CLI::ExistingPath);
+                   "window, or --capture-screen");  // a missing file: the window says it can't be opened
     cli.add_flag("!--no-folder", o.folder_playlist, "Play only the files given, not the other videos in the file's folder");
     cli.add_flag("!--no-next", o.auto_next, "Stop at the end of each file instead of playing the next one (F8: next file)");
     cli.add_flag("!--no-mpris", o.mpris, "Don't show Nitid in the desktop's media controls (MPRIS: media widget, lock screen, headphone buttons)");

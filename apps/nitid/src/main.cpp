@@ -6,8 +6,7 @@
 // and the player logic are shared with nitid-qt (apps/core).
 #include "app.hpp"
 #include "app_options.hpp"
-
-#include <print>
+#include "fatal_error.hpp"
 
 int main(int argc, char** argv)
 {
@@ -16,8 +15,8 @@ int main(int argc, char** argv)
     try {
         nitid_app::App app(std::move(o));
         return app.run();
-    } catch (const nitid::Error& e) {
-        std::println(stderr, "nitid: {}", e.what());
+    } catch (const std::exception& e) {
+        nitid_app::report_fatal("nitid", e.what());
         return 1;
     }
 }

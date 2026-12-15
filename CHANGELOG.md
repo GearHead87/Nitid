@@ -8,6 +8,19 @@ release workflow puts that section at the top of the GitHub release, followed by
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-15
+
+### Fixed
+
+- **When a player can't start, it now says why.** Started from the app menu or a file manager, a player that couldn't
+  start (no NVIDIA driver, the driver updated without a restart, Vulkan or CUDA not working) closed without a word:
+  the reason was only printed for a terminal nobody saw. Now a message box says what went wrong and what to do (for
+  example "If you just updated the driver, restart the PC"). The same happens if the GPU fails while playing. From a
+  terminal nothing changes: the text is printed there, with no message box.
+- **nitid-qt quit without a message when the GPU failed while playing**; it now shows why, like nitid.
+- **Opening a file that doesn't exist** ("Open with" on a moved file, an old path) opens the player, which says it
+  can't open the file, instead of closing at once.
+
 ## [0.14.0] - 2026-12-12
 
 Desktop media controls and a user guide.

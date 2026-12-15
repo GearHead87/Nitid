@@ -17,7 +17,8 @@ void cuda_fail(const char* what, CUresult r)
 
 CudaContext::CudaContext(const std::array<uint8_t, 16>& uuid)
 {
-    NITID_CU(cuInit(0));
+    if (const CUresult r = cuInit(0); r != CUDA_SUCCESS)  // usually the driver was updated without a restart
+        failf("NVIDIA's driver can't start CUDA (error {}). If you just updated the driver, restart the PC.", int(r));
     int n = 0;
     NITID_CU(cuDeviceGetCount(&n));
     for (int i = 0; i < n; ++i) {

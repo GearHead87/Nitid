@@ -6,6 +6,7 @@
 // output) that a QML item shows, under the QML controls. The player logic is shared with nitid (apps/core).
 #include "app_options.hpp"
 #include "bridge.hpp"
+#include "fatal_error.hpp"
 #include "video_item.hpp"
 
 #include <QGuiApplication>
@@ -38,10 +39,9 @@ int main(int argc, char** argv)
         std::vector<std::string> exts;
         {
             QVulkanInstance probe;
-            if (!probe.create()) {
-                std::println(stderr, "nitid-qt: Qt can't create a Vulkan instance");
-                return 1;
-            }
+            if (!probe.create())
+                throw nitid::Error("Vulkan isn't working: Nitid needs NVIDIA's driver with its Vulkan part (nvidia-utils on "
+                                   "Arch). If you just updated the driver, restart the PC.");
             QByteArrayList want = probe.extensions();
             for (const QByteArray& e : {QByteArray("VK_KHR_get_physical_device_properties2"), QByteArray("VK_EXT_swapchain_colorspace")})
                 if (probe.supportedExtensions().contains(e) && !want.contains(e)) want.append(e);
@@ -59,10 +59,7 @@ int main(int argc, char** argv)
         const nitid::VulkanDevice vd = engine.vulkan_device();
         QVulkanInstance inst;
         inst.setVkInstance(vd.instance);
-        if (!inst.create()) {
-            std::println(stderr, "nitid-qt: Qt can't use the engine's Vulkan instance");
-            return 1;
-        }
+        if (!inst.create()) throw nitid::Error("Qt can't use the engine's Vulkan instance");
         VideoItem::engine = &engine;
         auto view = std::make_unique<QQuickView>();
         view->setVulkanInstance(&inst);
@@ -102,9 +99,10 @@ int main(int argc, char** argv)
         view->hide();
         bridge.finish();
         view.reset();  // Qt's swapchain and resources before the engine's device
+        if (!bridge.fatal_error().empty()) throw nitid::Error(bridge.fatal_error());
         return rc;
-    } catch (const nitid::Error& e) {
-        std::println(stderr, "nitid-qt: {}", e.what());
+    } catch (const std::exception& e) {
+        nitid_app::report_fatal("nitid-qt", e.what());
         return 1;
     }
 }

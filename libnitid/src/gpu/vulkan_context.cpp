@@ -30,7 +30,9 @@ VulkanContext::VulkanContext(const std::vector<std::string>& instance_extensions
     std::vector<const char*> names;
     for (auto& e : exts) {
         bool ok = std::any_of(avail.begin(), avail.end(), [&](auto& a) { return e == a.extensionName; });
-        if (!ok) failf("Vulkan instance extension not available: {}", e);
+        if (!ok)  // usually no Vulkan driver at all
+            failf("Vulkan isn't working (no {}): Nitid needs NVIDIA's driver with its Vulkan part (nvidia-utils on Arch). "
+                  "If you just updated the driver, restart the PC.", e);
         names.push_back(e.c_str());
     }
     std::vector<const char*> layers;
@@ -70,7 +72,8 @@ VulkanContext::VulkanContext(const std::vector<std::string>& instance_extensions
     }
     if (!phys) {
         vkDestroyInstance(instance, nullptr);
-        fail("No NVIDIA GPU found through Vulkan. Nitid needs an NVIDIA RTX GPU and its driver.");
+        fail("No NVIDIA GPU found through Vulkan. Nitid needs an NVIDIA RTX GPU and its driver. If you just updated the "
+             "driver, restart the PC.");
     }
     vkGetPhysicalDeviceMemoryProperties(phys, &mem);
     VkPhysicalDeviceIDProperties idp{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};

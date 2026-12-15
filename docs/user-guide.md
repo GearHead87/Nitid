@@ -108,7 +108,7 @@ The window title also shows what runs right now.
 | Problem | What to do |
 |---|---|
 | A choice is greyed out | Hover over it: it says what's missing. Usually an NVIDIA runtime: `nitid-cli info` shows where Nitid looked and how to install it |
-| "No NVIDIA GPU found" right after a system update | The driver was updated but the old one still runs: restart the computer |
+| Nitid doesn't open: a message box says why | Usually the NVIDIA driver: after a driver update, restart the computer; otherwise install NVIDIA's driver (on Arch: `nvidia-utils`). The message box shows when Nitid is started from the app menu or a file manager; from a terminal the same text is printed there |
 | Sound and picture out of step | `,` / `.` move the sound 10 ms earlier / later (`--audio-delay` from the start) |
 | Subtitles too early or late | `-` / `=` move them 100 ms; size, colours and position in the Subtitles panel (`T`) |
 | The video starts in the middle | It continues where you left it: `Home` goes back to the start; `--no-resume` turns this off |
