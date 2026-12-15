@@ -48,6 +48,9 @@ Rules for every test:
   closing the window), in both players.
 - **Isolated:** private `XDG_CONFIG_HOME` / `XDG_STATE_HOME`; sound goes to a private null sink, never the
   speakers; no sudo and no password prompts.
+- **Message boxes** (a player that can't start, 0.14.1): test them on a private `kwin_wayland --virtual --socket
+  <name>` with `DISPLAY` unset, never on the desktop, and read the text from zenity's command line
+  (tests/v0.14/03).
 - **A quiet GPU:** check with `nvidia-smi` that no game is running before GPU or window tests; don't type while
   windows are open.
 - **Noisy numbers** (missed refreshes, timing): rerun, and run the previous release interleaved with the new build
