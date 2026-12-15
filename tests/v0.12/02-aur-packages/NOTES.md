@@ -111,6 +111,9 @@ Clean install: the runtimes are 578 MB (VFX) and 64 MB (DLSS).
   pass the checks); it comes from the Arch container's fakeroot, not from the recipes.
 - **0.14.0 published (2026-12-12):** release run 48954808004, every job passed (AUR: build, test, publish). The AUR's
   git shows `nitid-bin` and `nitid` at 0.14.0-1; its web page still showed 0.13.0-1 right after (it lags, as before).
+- **0.14.1 (2026-12-15), before release:** [output](output-2026-12-15-v0.14.1.md). All four recipes build with the
+  same namcap counts as 0.14.0 (2 / 112, 0 / 9, 1 / 72, 5 / 14); the clean install reports 0.14.1; both exports and
+  both players work from the packaged files on the GPU.
 
 ## Not tested
 

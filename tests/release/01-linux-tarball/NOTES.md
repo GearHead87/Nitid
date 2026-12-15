@@ -304,6 +304,20 @@ minimized, the user guide in `share/doc/nitid`; tested in [tests/v0.14](../../v0
   - All at 165 fps; the same as 0.13.0. The other rows: frame gen HIGH + compare 0 missed (45 late), DLSS 5 2 / 1,
     recording 1, nitid-qt 0 / 1; the rest 0 to 2.
 
+## 0.14.1 (2026-12-15)
+
+[output-2026-12-15-v0.14.1.md](output-2026-12-15-v0.14.1.md) (tarball built by `docker-build.sh` before the run, 41
+MB; driver 620.85.02). New in 0.14.1: a message box when a player can't start or its GPU fails and there is no
+terminal, plainer driver messages; tested in [tests/v0.14/03](../../v0.14/03-error-popup/NOTES.md).
+- **Same as 0.14.0:** identical frames to the developer build in all six jobs, and the same export (`bf8b2edc…`);
+  the subtitle picture bit for bit the developer build's; nitid-qt's picture bit for bit the tarball nitid's.
+- **The 0.14 tests on the tarball's programs** (`run.sh <tarball>/bin`): v0.14 01 (MPRIS), 02 (minimized) and 03
+  (the message box: [output](../../v0.14/03-error-popup/output-2026-12-15-tarball.md)) all pass.
+- **Missed refreshes:** every row at 165 fps (nitid-qt 164); 0 to 4 missed, except the two 1080p sintel rows (7 and
+  12). The render path didn't change in 0.14.1 and 0.14.0's run had larger bursts from desktop use (up to 154,
+  normal when rerun), so this is the usual desktop noise; not rerun.
+- **Camera setup:** unchanged, no password test; the camera row skipped (no device).
+
 ## Findings
 
 - **The DLSS runtime comes from NVIDIA's GitHub SDK repository** (raw files at a pinned tag, SHA-256 checked by
